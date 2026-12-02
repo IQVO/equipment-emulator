@@ -14,8 +14,9 @@ AS/RS PLC that this study project does not have. The WCS strategic design (wareh
 step 1 of the WCS build order, so `asrs-control` and `amr-fleet-control` can be built and tested
 against it.
 
-- It is **not a bounded context**: no Kafka, no Postgres, no CloudEvents, no outbox, no MCP or A2A
-  surface.
+- It is **not a bounded context**: no Kafka, no Postgres, no CloudEvents, no outbox, no A2A agent.
+  It serves one MCP surface (five reads, three L3 writes with a dry run) from its own
+  process on `MCP_ADDR`, because its state lives in memory ([ADR 0007](docs/adr/0007-mcp-surface-for-agents.md)).
 - It calls **no sibling service**. It only answers MQTT traffic and serves its own admin REST API.
 - It owns **no business data**. All state is in memory and lost on restart; the world is loaded
   from a YAML file at boot.

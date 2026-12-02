@@ -68,6 +68,7 @@ func run(log *slog.Logger) error {
 		router[s.ID()] = g
 	}
 	eng := engine.New(clock, robots, systems, nodes, rg, router)
+	eng.Configure(cfg.World, cfg.SimSpeed) // reset_world rebuilds from the world file; get_clock reports the speed
 	px.set(eng)
 	instrument(log, eng, clock, rg, router)
 
@@ -80,25 +81,35 @@ func run(log *slog.Logger) error {
 
 	ready := func() bool { return connected(rg, router) }
 	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: adminhttp.NewRouter(eng, ready, log, tcfg.serviceName), ReadHeaderTimeout: 5 * time.Second}
-	log.Info("emulator running", "robots", len(robots), "asrs", len(systems), "simSpeed", cfg.SimSpeed)
+	// The MCP server (ADR 0007) is a second listener of THIS process: all state is in the
+	// emulator's memory, so a separate binary would have nothing to read. nil = disabled.
+	var extra []*http.Server
+	if mcpSrv := newMCPServer(cfg.MCPAddr, eng, log, tcfg.serviceName); mcpSrv != nil {
+		extra = append(extra, mcpSrv)
+	}
+	log.Info("emulator running", "robots", len(robots), "asrs", len(systems), "simSpeed", cfg.SimSpeed, "mcpAddr", cfg.MCPAddr)
 	step := simclock.Scale(cfg.TickInterval, cfg.SimSpeed)
 	return serve(ctx, srv, cfg.TickInterval, func() {
 		if err := eng.Step(ctx, step); err != nil {
 			log.Warn("step", "err", err)
 		}
-	})
+	}, extra...)
 }
 
-// serve runs srv and calls onTick every interval until ctx is done or the
-// server fails. A listen failure is returned (so the process exits non-zero);
-// a signal-driven stop returns the graceful shutdown's result.
-func serve(ctx context.Context, srv *http.Server, interval time.Duration, onTick func()) error {
-	serveErr := make(chan error, 1)
-	go func() {
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			serveErr <- err
-		}
-	}()
+// serve runs srv and every extra server and calls onTick every interval until
+// ctx is done or one server fails. A listen failure is returned (so the process
+// exits non-zero); a signal-driven stop stops every server gracefully and
+// returns the joined result.
+func serve(ctx context.Context, srv *http.Server, interval time.Duration, onTick func(), extra ...*http.Server) error {
+	all := append([]*http.Server{srv}, extra...)
+	serveErr := make(chan error, len(all))
+	for _, s := range all {
+		go func() {
+			if err := s.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				serveErr <- err
+			}
+		}()
+	}
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
 	for {
@@ -108,7 +119,11 @@ func serve(ctx context.Context, srv *http.Server, interval time.Duration, onTick
 		case <-ctx.Done():
 			shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			return srv.Shutdown(shutdown)
+			var errs []error
+			for _, s := range all {
+				errs = append(errs, s.Shutdown(shutdown))
+			}
+			return errors.Join(errs...)
 		case <-tick.C:
 			onTick()
 		}

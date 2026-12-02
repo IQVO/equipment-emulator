@@ -10,6 +10,7 @@ metadata:
 data:
   MQTT_URL: {{ .Values.mqtt.url | quote }}
   HTTP_ADDR: {{ .Values.config.httpAddr | quote }}
+  MCP_ADDR: {{ include "equipment-emulator.mcpAddr" . | quote }}
   SIM_SPEED: {{ .Values.config.simSpeed | quote }}
   TICK_INTERVAL: {{ .Values.config.tickInterval | quote }}
   WORLD_FILE: {{ .Values.config.worldFile | quote }}

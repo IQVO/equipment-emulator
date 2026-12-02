@@ -43,6 +43,11 @@ spec:
             - name: http
               containerPort: {{ .Values.service.targetPort }}
               protocol: TCP
+            {{- if .Values.mcp.enabled }}
+            - name: mcp
+              containerPort: {{ .Values.mcp.port }}
+              protocol: TCP
+            {{- end }}
           envFrom:
             - configMapRef:
                 name: {{ include "equipment-emulator.fullname" . }}
@@ -51,6 +56,9 @@ spec:
               value: {{ .Values.mqtt.url | quote }}
             - name: HTTP_ADDR
               value: {{ .Values.config.httpAddr | quote }}
+            # empty disables the MCP listener (ADR 0007); unset would mean :8090
+            - name: MCP_ADDR
+              value: {{ include "equipment-emulator.mcpAddr" . | quote }}
             - name: WORLD_FILE
               value: {{ .Values.config.worldFile | quote }}
             - name: SIM_SPEED

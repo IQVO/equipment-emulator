@@ -15,6 +15,7 @@ on an invalid value.
 | `WORLD_FILE` | required | YAML world: robots and AS/RS systems (`config/world.example.yaml`) |
 | `MQTT_URL` | `tcp://localhost:1883` | MQTT broker for every robot and AS/RS client |
 | `HTTP_ADDR` | `:8080` | Admin API listen address |
+| `MCP_ADDR` | `:8090` | MCP server listen address ([ADR 0007](/docs/adr/0007-mcp-surface-for-agents)); an **empty** value disables the server; must differ from `HTTP_ADDR` |
 | `SIM_SPEED` | `1` | Simulated seconds per wall-clock second; must be positive |
 | `TICK_INTERVAL` | `100ms` | Wall-clock interval between simulation ticks; must be a positive duration |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | OTLP/gRPC Collector endpoint (host:port or URL); empty turns telemetry off |
@@ -64,6 +65,8 @@ mounted with `envFrom` and the `world:` value into `world.yaml`, mounted at
 | --- | --- | --- |
 | `mqtt.url` | `tcp://mosquitto.warehouse-systems.svc.cluster.local:1883` | `MQTT_URL` |
 | `config.httpAddr` | `:8080` | `HTTP_ADDR` |
+| `mcp.enabled` | `false` | `MCP_ADDR` = `:<mcp.port>` when true, empty (listener off) when false; also the container port and the Service port `mcp` |
+| `mcp.port` | `8090` | the MCP listener's port |
 | `config.simSpeed` | `"1"` | `SIM_SPEED` |
 | `config.tickInterval` | `100ms` | `TICK_INTERVAL` |
 | `config.worldFile` | `/etc/emulator/world.yaml` | `WORLD_FILE` |
@@ -75,5 +78,7 @@ mounted with `envFrom` and the `world:` value into `world.yaml`, mounted at
 | `environment` | `production` | `ENVIRONMENT` |
 | `extraEnv` | `[]` | extra container env entries; the four observability names are refused |
 
-There are no database, Kafka, MCP, A2A or gateway values: the emulator has none of
-those surfaces ([ADR 0001](/docs/adr/0001-emulator-role-and-boundaries)).
+There are no database, Kafka, A2A or gateway values: the emulator has none of those
+surfaces ([ADR 0001](/docs/adr/0001-emulator-role-and-boundaries)). The MCP server is a
+second port of the same pod ([ADR 0007](/docs/adr/0007-mcp-surface-for-agents)), off by
+default; the chart renders no route for it.

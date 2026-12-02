@@ -57,8 +57,11 @@ The layering is enforced by the fitness tests in `internal/architecture/`
 ## Integration
 
 The emulator calls no service. It publishes no Kafka event and no CloudEvents
-type, has no database, no MCP server, no A2A agent and no Kong route: none of
-these apply to test infrastructure ([ADR 0001](docs/adr/0001-emulator-role-and-boundaries.md)).
+type, has no database, no A2A agent and no Kong route: none of these apply to test
+infrastructure ([ADR 0001](docs/adr/0001-emulator-role-and-boundaries.md)). It does
+serve an MCP server on a second listener of the same process, because all state is in
+its memory: five reads and three L3 writes with a dry run
+([ADR 0007](docs/adr/0007-mcp-surface-for-agents.md)).
 Its peers connect to the same MQTT broker:
 
 | Peer | Protocol | Topics |
@@ -82,6 +85,7 @@ WORLD_FILE=config/world.example.yaml SIM_SPEED=10 go run ./cmd/emulator
 | `WORLD_FILE` | required | YAML file describing the robots and the AS/RS (see `config/world.example.yaml`) |
 | `MQTT_URL` | `tcp://localhost:1883` | MQTT broker |
 | `HTTP_ADDR` | `:8080` | Admin API listen address |
+| `MCP_ADDR` | `:8090` | MCP server listen address (ADR 0007); set it to empty to disable the server |
 | `SIM_SPEED` | `1` | Simulated seconds per wall-clock second (must be positive) |
 | `TICK_INTERVAL` | `100ms` | Wall-clock interval between simulation ticks |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | OTLP/gRPC Collector endpoint; empty turns telemetry off |

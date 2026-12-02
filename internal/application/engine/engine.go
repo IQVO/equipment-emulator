@@ -82,11 +82,16 @@ type Engine struct {
 	last         map[string]robot.State
 	lastPub      map[string]time.Time // simulated time of each robot's last state publish
 	disconnected map[string]bool
+	faults       map[faultKey]Fault // the faults switched on through InjectFault / ApplyFault (faults.go)
+	world        World              // what ResetWorld rebuilds from; set by Configure
+	hasWorld     bool
+	speed        float64 // SIM_SPEED, reported by Clock; set by Configure
 }
 
 func New(clock *simclock.Sim, robots []*robot.Robot, systems []*asrs.System, portNodes map[string]PortNode, rp RobotPublisher, ap AsrsPublisher) *Engine {
 	e := &Engine{clock: clock, robots: map[string]*robot.Robot{}, systems: map[string]*asrs.System{},
-		portNodes: portNodes, rp: rp, ap: ap, last: map[string]robot.State{}, lastPub: map[string]time.Time{}, disconnected: map[string]bool{}}
+		portNodes: portNodes, rp: rp, ap: ap, last: map[string]robot.State{}, lastPub: map[string]time.Time{}, disconnected: map[string]bool{},
+		faults: map[faultKey]Fault{}}
 	for _, r := range robots {
 		e.robots[r.Serial()] = r
 		e.serials = append(e.serials, r.Serial())
@@ -301,10 +306,23 @@ func (e *Engine) PlaceAtPort(asrsID, portID, containerID string) error {
 	return s.PlaceAtPort(portID, containerID)
 }
 
-// InjectFault switches a fault on or off.
+// InjectFault switches a fault on or off (the admin API's POST /faults). The
+// fault is validated first (faults.go, previewLocked) so a refused fault leaves
+// no record; an accepted one is recorded even when publishing its effect to
+// the broker fails, because the world has changed.
 func (e *Engine) InjectFault(ctx context.Context, f Fault) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if _, err := e.previewLocked(f); err != nil {
+		return err
+	}
+	err := e.injectLocked(ctx, f)
+	e.record(f)
+	return err
+}
+
+// injectLocked changes the world for an already validated fault. The caller holds e.mu.
+func (e *Engine) injectLocked(ctx context.Context, f Fault) error {
 	now := e.clock.Now()
 	switch f.Kind {
 	case FaultRobotBlocked, FaultRobotBattery, FaultRobotDisconnect:

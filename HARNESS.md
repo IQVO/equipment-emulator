@@ -74,6 +74,13 @@ already-lived incident, not a hypothetical:
 - **TestMCPAdapterDependencyRule** (conditional, only if `cmd/mcp` exists)
   — ADR-0008: MCP servers are additive inbound adapters. Nothing may
   depend on the MCP package; it may depend only on application+domain.
+  Here it applies to `internal/adapters/inbound/mcp` although there is no
+  `cmd/mcp` (ADR 0007: the state is in the emulator's memory, so cmd/emulator
+  serves MCP on a second listener). The emulator adds
+  **TestMCPAdapterStaysInsideTheEmulatorBoundary** (no sibling adapter, no MQTT,
+  Kafka or SQL client, no outbound `net/http` in the adapter) and
+  **TestMCPAdapterIsWiredOnlyByTheEmulatorCommand** (cmd/emulator is the only
+  importer, and no `cmd/mcp` may exist), in `mcp_emulator_fitness_test.go`.
 - **TestNoAuthMiddlewareReintroduced** — encodes the fleet-wide
   2026-09-11 static-bearer-auth revert. An agent "helpfully" re-adding
   auth middleware fails CI instead of shipping unreviewed.
