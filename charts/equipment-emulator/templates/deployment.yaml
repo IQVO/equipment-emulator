@@ -65,6 +65,8 @@ spec:
               value: {{ .Values.config.simSpeed | quote }}
             - name: TICK_INTERVAL
               value: {{ .Values.config.tickInterval | quote }}
+            - name: SCENARIO_HISTORY
+              value: {{ .Values.config.scenarioHistory | quote }}
             # Observability env (ADR 0005), read by cmd/emulator/telemetry.go
             # and the telemetry adapter; not ConfigMap keys.
             - name: ENVIRONMENT

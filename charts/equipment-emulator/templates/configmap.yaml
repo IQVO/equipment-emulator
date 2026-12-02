@@ -13,6 +13,7 @@ data:
   MCP_ADDR: {{ include "equipment-emulator.mcpAddr" . | quote }}
   SIM_SPEED: {{ .Values.config.simSpeed | quote }}
   TICK_INTERVAL: {{ .Values.config.tickInterval | quote }}
+  SCENARIO_HISTORY: {{ .Values.config.scenarioHistory | quote }}
   WORLD_FILE: {{ .Values.config.worldFile | quote }}
   world.yaml: |
     {{- toYaml .Values.world | nindent 4 }}

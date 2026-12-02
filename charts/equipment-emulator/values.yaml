@@ -55,6 +55,9 @@ config:
   httpAddr: ":8080"
   simSpeed: "1"
   tickInterval: "100ms"
+  # How many scenario runs and their results are kept in memory (ADR 0008);
+  # the oldest leaves first and a reset_world drops them all.
+  scenarioHistory: "20"
   # Mount path of the world file (the ConfigMap is mounted at its directory).
   worldFile: /etc/emulator/world.yaml
 
@@ -77,6 +80,33 @@ world:
         - {id: IN1, aisle: 1, kind: INPUT, nodeId: ASRS1-IN1}
         - {id: OUT1, aisle: 1, kind: OUTPUT, nodeId: ASRS1-OUT1}
         - {id: IN2, aisle: 2, kind: INPUT, nodeId: ASRS1-IN2}
+  # Named fault scenarios (ADR 0008), see config/world.example.yaml for the format.
+  scenarios:
+    - name: block-and-clear-r1
+      description: R1 meets an obstacle for 20 simulated seconds, then the path is clear again.
+      seed: 1
+      steps:
+        - {atSimSeconds: 5, kind: inject_fault, faultKind: ROBOT_BLOCKED, target: R1}
+        - {atSimSeconds: 25, kind: clear_fault, faultKind: ROBOT_BLOCKED, target: R1}
+    - name: lose-and-regain-r2
+      description: R2 drops off the broker for 30 simulated seconds; orders sent to it meanwhile are dropped.
+      seed: 2
+      steps:
+        - {atSimSeconds: 5, kind: inject_fault, faultKind: ROBOT_DISCONNECT, target: R2}
+        - {atSimSeconds: 35, kind: clear_fault, faultKind: ROBOT_DISCONNECT, target: R2}
+    - name: hold-aisle-1
+      description: The unit of aisle 1 of ASRS1 is held for 20 simulated seconds; its jobs wait.
+      seed: 3
+      steps:
+        - {atSimSeconds: 5, kind: inject_fault, faultKind: ASRS_UNIT, target: ASRS1, aisle: 1}
+        - {atSimSeconds: 25, kind: clear_fault, faultKind: ASRS_UNIT, target: ASRS1, aisle: 1}
+    - name: low-battery-r3
+      description: R3's battery drops to 8 percent; recovery is the control side sending it to charge.
+      seed: 4
+      settleSeconds: 120
+      steps:
+        - {atSimSeconds: 5, kind: inject_fault, faultKind: ROBOT_BATTERY, target: R3, value: 8}
+        - {atSimSeconds: 10, kind: clear_fault, faultKind: ROBOT_BATTERY, target: R3}
 
 # Observability (ADR 0005). With otel.enabled the Deployment renders
 # OTEL_EXPORTER_OTLP_ENDPOINT and OTEL_SERVICE_NAME; with it off neither is
