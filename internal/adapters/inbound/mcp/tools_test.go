@@ -207,8 +207,11 @@ func TestResetWorldNeedsAnExplicitConfirm(t *testing.T) {
 // fakeEmulator lets a test script the engine's answers (an unexpected error, a
 // publish failure after the change was applied).
 type fakeEmulator struct {
-	apply func(engine.Fault, bool) (engine.FaultChange, error)
-	reset func(bool) (engine.ResetPlan, error)
+	apply     func(engine.Fault, bool) (engine.FaultChange, error)
+	reset     func(bool) (engine.ResetPlan, error)
+	scenarios func() ([]engine.Scenario, error)
+	run       func(string, bool) (engine.RunPlan, error)
+	result    func(string) (engine.RunResult, error)
 }
 
 func (fakeEmulator) Robots() []robot.State         { return nil }
@@ -222,6 +225,13 @@ func (f fakeEmulator) ApplyFault(_ context.Context, fl engine.Fault, dry bool) (
 func (f fakeEmulator) ResetWorld(_ context.Context, dry bool) (engine.ResetPlan, error) {
 	return f.reset(dry)
 }
+func (f fakeEmulator) Scenarios() ([]engine.Scenario, error) { return f.scenarios() }
+func (f fakeEmulator) RunScenario(name string, dry bool) (engine.RunPlan, error) {
+	return f.run(name, dry)
+}
+func (f fakeEmulator) ScenarioResult(id string) (engine.RunResult, error) { return f.result(id) }
+func (fakeEmulator) ScenarioRuns() []engine.RunSummary                    { return nil }
+func (fakeEmulator) Causes(string) []engine.Cause                         { return nil }
 
 func TestUnexpectedErrorsAreGenericAndAppliedButUnpublishedIsSaid(t *testing.T) {
 	fake := fakeEmulator{

@@ -2,6 +2,7 @@ package features
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"testing"
@@ -41,6 +42,7 @@ func (w *world) build() error {
 	}
 	w.rec = &rec{}
 	w.eng = engine.New(clock, robots, systems, nodes, w.rec, w.rec)
+	w.eng.Configure(w.spec, 1) // the scenarios of the world file
 	return nil
 }
 
@@ -151,6 +153,80 @@ func (w *world) jobDone(job string, want bool) error {
 	return nil
 }
 
+func (w *world) aScenario(name, serial string, blockAt, clearAt float64) error {
+	step := func(at float64, kind string) engine.ScenarioStepSpec {
+		return engine.ScenarioStepSpec{AtSimSeconds: &at, Kind: kind, FaultKind: "ROBOT_BLOCKED", Target: serial}
+	}
+	w.spec.Scenarios = append(w.spec.Scenarios, engine.ScenarioSpec{Name: name, Seed: 1,
+		Steps: []engine.ScenarioStepSpec{step(blockAt, "inject_fault"), step(clearAt, "clear_fault")}})
+	if w.eng != nil { // the world was built by an earlier step: it learns the scenario too
+		w.eng.Configure(w.spec, 1)
+	}
+	return nil
+}
+
+// runScenario starts the scenario and lets n simulated seconds pass.
+func (w *world) runScenario(name string, n int) error {
+	if err := w.build(); err != nil {
+		return err
+	}
+	if _, err := w.eng.RunScenario(name, false); err != nil {
+		return err
+	}
+	return w.secondsPass(n)
+}
+
+func (w *world) runAgainIsRefused(name string) error {
+	if _, err := w.eng.RunScenario(name, false); !errors.Is(err, engine.ErrScenarioRunning) {
+		return fmt.Errorf("a second run: err = %v, want ErrScenarioRunning", err)
+	}
+	return nil
+}
+
+func (w *world) lastRun() (engine.RunResult, error) {
+	runs := w.eng.ScenarioRuns()
+	if len(runs) == 0 {
+		return engine.RunResult{}, errors.New("no scenario run")
+	}
+	return w.eng.ScenarioResult(runs[0].ID)
+}
+
+func (w *world) runDoneAndPassed() error {
+	r, err := w.lastRun()
+	if err != nil {
+		return err
+	}
+	if r.Status != engine.RunDone || r.Verdict == nil || !r.Verdict.Pass {
+		return fmt.Errorf("run = %+v", r)
+	}
+	return nil
+}
+
+func (w *world) faultRecoveredAfter(seconds float64) error {
+	r, err := w.lastRun()
+	if err != nil {
+		return err
+	}
+	if len(r.Faults) != 1 || !r.Faults[0].Recovered || r.Faults[0].TimeToRecoverySeconds != seconds {
+		return fmt.Errorf("faults = %+v", r.Faults)
+	}
+	return nil
+}
+
+func (w *world) groundTruthNames(step int, scenario, serial string) error {
+	r, err := w.lastRun()
+	if err != nil {
+		return err
+	}
+	for _, c := range w.eng.Causes(serial) {
+		if c.Fault.Kind == engine.FaultRobotBlocked && c.Source.Kind == engine.SourceScenario && c.Source.Scenario == scenario &&
+			c.Source.RunID == r.ID && c.Source.Step == step {
+			return nil
+		}
+	}
+	return fmt.Errorf("causes of %s = %+v", serial, w.eng.Causes(serial))
+}
+
 func initScenario(sc *godog.ScenarioContext) {
 	w := &world{}
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
@@ -172,6 +248,15 @@ func initScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^the AS/RS reports a port arrival at "([^"]*)" without a container$`, w.arrivalWithout)
 	sc.Step(`^job "([^"]*)" is not done$`, func(j string) error { return w.jobDone(j, false) })
 	sc.Step(`^job "([^"]*)" is done$`, func(j string) error { return w.jobDone(j, true) })
+	sc.Step(`^a scenario "([^"]*)" that blocks "([^"]*)" at (\d+) seconds and clears it at (\d+) seconds$`,
+		func(name, serial string, blockAt, clearAt int) error {
+			return w.aScenario(name, serial, float64(blockAt), float64(clearAt))
+		})
+	sc.Step(`^scenario "([^"]*)" is run and (\d+) seconds pass$`, w.runScenario)
+	sc.Step(`^the scenario run is done and passed$`, w.runDoneAndPassed)
+	sc.Step(`^the blocked fault recovered (\d+) seconds after it was injected$`, func(n int) error { return w.faultRecoveredAfter(float64(n)) })
+	sc.Step(`^the ground truth names step (\d+) of scenario "([^"]*)" as the cause of the block of "([^"]*)"$`, w.groundTruthNames)
+	sc.Step(`^running scenario "([^"]*)" again is refused as already running$`, w.runAgainIsRefused)
 }
 
 func TestFeatures(t *testing.T) {
