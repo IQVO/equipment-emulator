@@ -31,7 +31,7 @@ so the following fleet standards are **not applied, by decision**:
 | --- | --- |
 | Kafka, CloudEvents, outbox | no business fact to publish; the devices speak MQTT |
 | Postgres, migrations | all state is simulated and in memory |
-| MCP server, A2A agent | agents work with the WCS contexts, not with simulated devices |
+| A2A agent | no simulator has one, and the emulator may not call siblings. The MCP server it does serve is [ADR 0007](/docs/adr/0007-mcp-surface-for-agents) |
 | Kong / Gateway API route | the admin API is internal test tooling |
 | DDD artifact pack | no domain model; the device models are simulations |
 | Auth | no fleet service has an auth layer (fleet decision 2026-09-11) |

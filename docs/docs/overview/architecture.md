@@ -18,15 +18,18 @@ flowchart LR
   AC["asrs-control<br/>(WCS)"] -- "asrs/v1/id/down" --> AG
   AG -- "asrs/v1/id/up" --> AC
   T["tests / operators"] -- "admin REST" --> HTTP
+  A["agents"] -- "MCP (MCP_ADDR)" --> MCP
   subgraph emulator["cmd/emulator"]
     RG["mqtt.RobotGateway<br/>+ vda5050 mapping"]
     AG["mqtt.AsrsGateway<br/>+ telegram handshake"]
     HTTP["inbound/http router"]
+    MCP["inbound/mcp server"]
     ENG["engine.Engine"]
     DOM["domain: robot, asrs, simclock"]
     RG --> ENG
     AG --> ENG
     HTTP --> ENG
+    MCP --> ENG
     ENG --> DOM
   end
 ```
@@ -34,7 +37,7 @@ flowchart LR
 ## Layers
 
 ```text
-cmd/emulator/                  wiring: config, gateways, engine, HTTP server, tick loop
+cmd/emulator/                  wiring: config, gateways, engine, HTTP and MCP servers, tick loop
 internal/domain/robot/         VDA 5050 robot model: orders, actions, battery, errors
 internal/domain/asrs/          AS/RS model: rack positions, aisle units, ports, jobs
 internal/domain/simclock/      monotonic simulated clock
@@ -43,6 +46,7 @@ internal/adapters/vda5050/     VDA 5050 v3 wire messages and mapping
 internal/adapters/telegram/    telegram codec, ACK deduplication, retransmitter
 internal/adapters/mqtt/        paho clients: one per robot, one per AS/RS; a span per message
 internal/adapters/inbound/http admin REST API (chi), application/problem+json errors
+internal/adapters/inbound/mcp  MCP server (ADR 0007): 5 L1 reads, 3 L3 writes with dry_run, served on MCP_ADDR
 internal/adapters/inbound/requestlog  access-log middleware of the admin API
 internal/adapters/outbound/telemetry  OpenTelemetry setup, trace-correlated logs, the emulator's metrics (ADR 0005)
 internal/config/               environment and world file

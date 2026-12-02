@@ -62,3 +62,11 @@ shadow it.
 {{- end -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+The MCP listen address (ADR 0007): ":<mcp.port>" while mcp.enabled, otherwise
+empty, which turns the listener off (an unset MCP_ADDR would mean :8090).
+*/}}
+{{- define "equipment-emulator.mcpAddr" -}}
+{{- if .Values.mcp.enabled }}{{ printf ":%d" (int .Values.mcp.port) }}{{ end -}}
+{{- end }}

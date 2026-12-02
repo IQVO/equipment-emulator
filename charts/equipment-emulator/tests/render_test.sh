@@ -5,13 +5,14 @@ chart_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 render() { helm template equipment-emulator "$chart_dir" "$@"; }
 
+env_value() { grep -A1 "name: $1\$" <<<"$2" | awk '/value:/ {print $2; exit}'; }
 deployment="$(render --show-only templates/deployment.yaml)"
 configmap="$(render --show-only templates/configmap.yaml)"
 cm_name="$(awk '/^  name:/ {print $2; exit}' <<<"$configmap")"
 [[ -n "$cm_name" ]] || fail "could not read the ConfigMap name"
 
 grep -A3 'envFrom:' <<<"$deployment" | grep -q "name: $cm_name" || fail "Deployment does not mount the ConfigMap via envFrom"
-for v in MQTT_URL HTTP_ADDR WORLD_FILE SIM_SPEED TICK_INTERVAL; do
+for v in MQTT_URL HTTP_ADDR MCP_ADDR WORLD_FILE SIM_SPEED TICK_INTERVAL; do
   grep -q "name: $v\$" <<<"$deployment" || fail "Deployment does not render $v"
   grep -q "^  $v: " <<<"$configmap" || fail "ConfigMap does not carry $v"
 done
@@ -27,6 +28,22 @@ renamed="$(render --show-only templates/deployment.yaml --set mqtt.url=tcp://x:1
 grep -A1 'name: MQTT_URL$' <<<"$renamed" | grep -q 'tcp://x:1' || fail "mqtt.url does not reach MQTT_URL"
 grep -A1 'name: SIM_SPEED$' <<<"$renamed" | grep -q '"5"' || fail "config.simSpeed does not reach SIM_SPEED"
 
+# MCP server (ADR 0007): default OFF. The Deployment renders MCP_ADDR as empty (an unset
+# variable would mean :8090), exposes no mcp port and the Service carries only http.
+service="$(render --show-only templates/service.yaml)"
+[[ "$(env_value MCP_ADDR "$deployment")" == '""' ]] || fail "MCP_ADDR must render empty while mcp.enabled is false"
+grep -q '^  MCP_ADDR: ""' <<<"$configmap" || fail "the ConfigMap must carry an empty MCP_ADDR while mcp.enabled is false"
+! grep -q 'name: mcp$' <<<"$deployment" || fail "no mcp container port while mcp.enabled is false"
+! grep -q 'name: mcp$' <<<"$service" || fail "no mcp service port while mcp.enabled is false"
+on="$(render --show-only templates/deployment.yaml --set mcp.enabled=true --set mcp.port=9100)"
+[[ "$(env_value MCP_ADDR "$on")" == '":9100"' ]] || fail "mcp.enabled must render MCP_ADDR as :<mcp.port>"
+grep -A2 'name: mcp$' <<<"$on" | grep -q 'containerPort: 9100' || fail "mcp.enabled must expose the container port"
+on_svc="$(render --show-only templates/service.yaml --set mcp.enabled=true --set mcp.port=9100)"
+grep -B1 -A3 'port: 9100' <<<"$on_svc" | grep -q 'targetPort: mcp' || fail "mcp.enabled must expose the Service port"
+# The emulator has no route family: the chart renders no HTTPRoute at all, so an MCP route
+# (Agent Router, no konghq annotation) is not this chart's business until infra needs one.
+! render -f "$chart_dir/ci/all-components-values.yaml" | grep -qE '^kind: (HTTPRoute|Ingress)|konghq.com' || fail "the emulator chart must render no route and no Kong annotation"
+
 # ci/all-components-values.yaml sets every optional value: each must reach the render.
 all="$(render -f "$chart_dir/ci/all-components-values.yaml")"
 for want in 'name: ghcr-pull' 'serviceAccountName: equipment-emulator-ci' 'example.invalid/role: emulator' \
@@ -38,7 +55,6 @@ done
 [[ "$(grep -c '^kind: Deployment' <<<"$all")" == 1 ]] || fail "all-components-values: expected exactly one Deployment"
 
 # Observability env (ADR 0005): rendered by default, OTEL_* only while otel.enabled.
-env_value() { grep -A1 "name: $1\$" <<<"$2" | awk '/value:/ {print $2; exit}'; }
 [[ "$(env_value OTEL_EXPORTER_OTLP_ENDPOINT "$deployment")" == '"otel-collector.observability.svc.cluster.local:4317"' ]] || fail "default OTEL_EXPORTER_OTLP_ENDPOINT is not the cluster Collector"
 [[ "$(env_value OTEL_SERVICE_NAME "$deployment")" == '"equipment-emulator"' ]] || fail "default OTEL_SERVICE_NAME must be equipment-emulator"
 [[ "$(env_value SERVICE_VERSION "$deployment")" == '"local"' ]] || fail "SERVICE_VERSION must fall back to image.tag"
@@ -60,7 +76,7 @@ done
 # telemetry adapter; the floor catches a scan looking in the wrong place.
 repo_root="$(cd "$chart_dir/../.." && pwd)"
 binary_env="$(cat "$repo_root"/internal/config/*.go "$repo_root"/cmd/emulator/*.go "$repo_root"/internal/adapters/outbound/telemetry/*.go \
-  | grep -v '^\s*//' | grep -oE '(Getenv|getenv|env)\("[A-Z][A-Z0-9_]+"' | grep -oE '"[A-Z][A-Z0-9_]+"' | tr -d '"' | sort -u)"
+  | grep -v '^\s*//' | grep -oE '(Getenv|getenv|env|envSet|LookupEnv)\("[A-Z][A-Z0-9_]+"' | grep -oE '"[A-Z][A-Z0-9_]+"' | tr -d '"' | sort -u)"
 found="$(wc -l <<<"$binary_env" | tr -d ' ')"
 (( found >= 8 )) || fail "found only $found env names the binary reads: the scan is looking in the wrong place"
 for v in $binary_env; do
