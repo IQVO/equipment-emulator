@@ -55,6 +55,8 @@ type asrsView struct {
 	Ports  map[string]string `json:"ports"`
 	Units  []unitView        `json:"units"`
 	Faults []faultView       `json:"faults"`
+	// Causes is the ground truth of the faults injected on this AS/RS (ADR 0008).
+	Causes []causeView `json:"causes"`
 }
 
 type clockView struct {
@@ -82,7 +84,11 @@ type resetView struct {
 	FaultsCleared       []faultView `json:"faultsCleared"`
 	ContainersDiscarded int         `json:"containersDiscarded"`
 	JobsDiscarded       int         `json:"jobsDiscarded"`
-	ClockReset          bool        `json:"clockReset"`
+	// ScenarioRunsDiscarded is the scenario runs (and results) in the history that the reset drops;
+	// ScenarioRunAborted names the run in progress that it ends (ADR 0008).
+	ScenarioRunsDiscarded int    `json:"scenarioRunsDiscarded"`
+	ScenarioRunAborted    string `json:"scenarioRunAborted,omitempty"`
+	ClockReset            bool   `json:"clockReset"`
 }
 
 func toFaultView(f engine.Fault) faultView {
@@ -122,8 +128,8 @@ func isRobotFault(k engine.FaultKind) bool {
 	return k == engine.FaultRobotBlocked || k == engine.FaultRobotBattery || k == engine.FaultRobotDisconnect
 }
 
-func toAsrsView(v asrs.View, faults []engine.Fault) asrsView {
-	out := asrsView{ID: v.ID, Slots: map[string]string{}, Ports: map[string]string{}, Units: []unitView{},
+func toAsrsView(v asrs.View, faults []engine.Fault, causes []engine.Cause) asrsView {
+	out := asrsView{ID: v.ID, Slots: map[string]string{}, Ports: map[string]string{}, Units: []unitView{}, Causes: toCauseViews(causes),
 		Faults: toFaultViews(faults, func(f engine.Fault) bool { return f.Target == v.ID && !isRobotFault(f.Kind) })}
 	for k, c := range v.Slots {
 		out.Slots[k] = c
@@ -153,5 +159,6 @@ func toFaultChangeView(c engine.FaultChange, dryRun bool) faultChangeView {
 func toResetView(p engine.ResetPlan, dryRun bool) resetView {
 	return resetView{DryRun: dryRun, Applied: p.Applied, Robots: p.Robots, Asrs: p.Asrs,
 		FaultsCleared:       toFaultViews(p.FaultsCleared, func(engine.Fault) bool { return true }),
-		ContainersDiscarded: p.ContainersDiscarded, JobsDiscarded: p.JobsDiscarded}
+		ContainersDiscarded: p.ContainersDiscarded, JobsDiscarded: p.JobsDiscarded,
+		ScenarioRunsDiscarded: p.RunsDiscarded, ScenarioRunAborted: p.RunAborted}
 }

@@ -83,6 +83,8 @@ type Engine struct {
 	lastPub      map[string]time.Time // simulated time of each robot's last state publish
 	disconnected map[string]bool
 	faults       map[faultKey]Fault // the faults switched on through InjectFault / ApplyFault (faults.go)
+	causes       map[faultKey]Cause // ground truth: when and by what each fault was last injected (causes.go)
+	scn          scenarioState      // named scenario runs and their results (scenario_run.go)
 	world        World              // what ResetWorld rebuilds from; set by Configure
 	hasWorld     bool
 	speed        float64 // SIM_SPEED, reported by Clock; set by Configure
@@ -91,7 +93,7 @@ type Engine struct {
 func New(clock *simclock.Sim, robots []*robot.Robot, systems []*asrs.System, portNodes map[string]PortNode, rp RobotPublisher, ap AsrsPublisher) *Engine {
 	e := &Engine{clock: clock, robots: map[string]*robot.Robot{}, systems: map[string]*asrs.System{},
 		portNodes: portNodes, rp: rp, ap: ap, last: map[string]robot.State{}, lastPub: map[string]time.Time{}, disconnected: map[string]bool{},
-		faults: map[faultKey]Fault{}}
+		faults: map[faultKey]Fault{}, causes: map[faultKey]Cause{}}
 	for _, r := range robots {
 		e.robots[r.Serial()] = r
 		e.serials = append(e.serials, r.Serial())
@@ -176,21 +178,28 @@ func (e *Engine) publishState(ctx context.Context, serial string, force bool, no
 	return e.rp.PublishState(ctx, st, now)
 }
 
-// Step advances the simulation by dt of simulated time.
+// Step advances the simulation by dt of simulated time. A scenario run is
+// driven from here, by the simulated clock only: the steps that are due fire
+// right after the clock moved (so a fault shows in this very tick), and the
+// world is observed once the robots and AS/RS have ticked.
 func (e *Engine) Step(ctx context.Context, dt time.Duration) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	now := e.clock.Advance(dt)
+	e.runDueStepsLocked(ctx, now)
 	var errs []error
 	for _, s := range e.serials {
 		e.robots[s].Tick(dt, peripherals{e})
 		errs = append(errs, e.publishState(ctx, s, false, now))
 	}
+	arrivals := map[string][]asrs.Event{}
 	for _, id := range e.systemIDs {
 		if evs := e.systems[id].Tick(dt); len(evs) > 0 {
+			arrivals[id] = evs
 			errs = append(errs, e.ap.PublishEvents(ctx, id, evs, now))
 		}
 	}
+	e.observeLocked(now, arrivals)
 	return errors.Join(errs...)
 }
 
@@ -229,9 +238,13 @@ func (e *Engine) HandleOrder(ctx context.Context, serial string, o robot.Order) 
 	defer e.mu.Unlock()
 	r, err := e.commandable(serial)
 	if err != nil {
+		if errors.Is(err, ErrRobotDisconnected) {
+			e.noteOrderLocked(serial, o, err, e.clock.Now()) // the order reached the emulator; the robot never saw it
+		}
 		return err
 	}
 	accErr := r.AcceptOrder(o)
+	e.noteOrderLocked(serial, o, accErr, e.clock.Now())
 	return errors.Join(accErr, e.publishState(ctx, serial, true, e.clock.Now()))
 }
 
@@ -317,7 +330,7 @@ func (e *Engine) InjectFault(ctx context.Context, f Fault) error {
 		return err
 	}
 	err := e.injectLocked(ctx, f)
-	e.record(f)
+	e.recordLocked(f, Source{Kind: SourceManual, Via: ViaAdminAPI})
 	return err
 }
 

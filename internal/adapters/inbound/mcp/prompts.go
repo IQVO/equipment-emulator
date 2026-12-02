@@ -20,6 +20,8 @@ Procedure:
 4. Observe: get_robot again. A blocked robot reports a CRITICAL ROBOT_BLOCKED error; a disconnected one shows connected=false and publishes nothing until cleared; list_faults names the injected cause.
 5. Recover: clear_fault(kind, target = "{{SERIAL}}", dry_run = true) first, then, once approved, without dry_run. Confirm with get_robot that the error left its state and list_faults is empty again.
 
+To run a named scenario instead of one fault: list_scenarios, then run_scenario(scenario, dry_run = true) and show the human the timeline, then run_scenario without dry_run once approved (one run at a time), then get_scenario_result(runId) until the status is done. The verdict is the emulator's own: it says what it observed, not what the systems under test intended. explain_robot("{{SERIAL}}") names the injected cause of a robot's state (and get_asrs the causes on an AS/RS) when you need to check a diagnosis against the ground truth.
+
 Rules:
 - reset_world is destructive (every fault, container and PLC job is discarded and every robot restarts): offer it only when the human asks for a clean world, show dry_run=true first, and call it with confirm=true only after explicit approval.
 - Nothing here can order a robot, submit a PLC job or seed stock: those are MQTT and REST operations of the systems under test. Do not promise them.

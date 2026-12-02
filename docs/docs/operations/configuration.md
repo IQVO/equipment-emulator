@@ -18,6 +18,7 @@ on an invalid value.
 | `MCP_ADDR` | `:8090` | MCP server listen address ([ADR 0007](/docs/adr/0007-mcp-surface-for-agents)); an **empty** value disables the server; must differ from `HTTP_ADDR` |
 | `SIM_SPEED` | `1` | Simulated seconds per wall-clock second; must be positive |
 | `TICK_INTERVAL` | `100ms` | Wall-clock interval between simulation ticks; must be a positive duration |
+| `SCENARIO_HISTORY` | `20` | How many scenario runs and their results are kept in memory, 1 to 1000 ([ADR 0008](/docs/adr/0008-named-fault-scenarios-and-ground-truth)) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | OTLP/gRPC Collector endpoint (host:port or URL); empty turns telemetry off |
 | `OTEL_SERVICE_NAME` | `equipment-emulator` | `service.name` of every span and metric |
 | `SERVICE_VERSION` | `dev` | `service.version` |
@@ -54,6 +55,25 @@ asrs:
   robots drop at or pick from it; `amr-fleet-control`'s map must use the same ids.
 - `asrs-control` reads the same field names from its own `ASRS_LAYOUT_FILE` and ignores
   the emulator-only timing and `nodeId` fields (its ADR 0002).
+- `scenarios[]` (optional, [ADR 0008](/docs/adr/0008-named-fault-scenarios-and-ground-truth)): named, seeded
+  fault timelines. A scenario has a `name`, an optional `description`, an optional integer `seed` (echoed in
+  every result; the timeline is explicit, so nothing is random), an optional `settleSeconds` (default 30:
+  how long after the last step a run keeps watching for a fault to take effect and recover) and `steps`:
+
+  ```yaml
+  scenarios:
+    - name: block-and-clear-r1
+      description: R1 meets an obstacle for 20 simulated seconds.
+      seed: 1
+      steps:
+        - {atSimSeconds: 5, kind: inject_fault, faultKind: ROBOT_BLOCKED, target: R1}
+        - {atSimSeconds: 25, kind: clear_fault, faultKind: ROBOT_BLOCKED, target: R1}
+  ```
+
+  `atSimSeconds` is relative to the start of the run, in time order; `kind` is `inject_fault` or
+  `clear_fault`; `faultKind`, `target` and the parameters (`aisle`, `port`, `value`) are those of
+  `POST /faults`. The emulator refuses to start when a step has an unknown kind, fault kind or target, a
+  parameter its fault kind does not take, or steps out of order.
 
 ## Helm values
 
@@ -69,8 +89,9 @@ mounted with `envFrom` and the `world:` value into `world.yaml`, mounted at
 | `mcp.port` | `8090` | the MCP listener's port |
 | `config.simSpeed` | `"1"` | `SIM_SPEED` |
 | `config.tickInterval` | `100ms` | `TICK_INTERVAL` |
+| `config.scenarioHistory` | `"20"` | `SCENARIO_HISTORY` |
 | `config.worldFile` | `/etc/emulator/world.yaml` | `WORLD_FILE` |
-| `world` | three robots, one AS/RS | `world.yaml` in the ConfigMap |
+| `world` | three robots, one AS/RS, four example scenarios | `world.yaml` in the ConfigMap |
 | `otel.enabled` | `true` | renders the two `OTEL_*` variables below |
 | `otel.endpoint` | `otel-collector.observability.svc.cluster.local:4317` | `OTEL_EXPORTER_OTLP_ENDPOINT` |
 | `otel.serviceName` | `equipment-emulator` | `OTEL_SERVICE_NAME` |

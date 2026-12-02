@@ -22,6 +22,9 @@ var errorCatalogue = []struct {
 	{engine.ErrUnknownRobot, "robot-not-found"},
 	{engine.ErrUnknownAsrs, "asrs-not-found"},
 	{engine.ErrUnknownFaultKind, "unknown-fault-kind"},
+	{engine.ErrUnknownScenario, slugScenarioNotFound},
+	{engine.ErrUnknownRun, slugRunNotFound},
+	{engine.ErrScenarioRunning, "scenario-already-running"},
 }
 
 // rejectSlugs maps the AS/RS reject reasons a fault can raise to the REST slugs.
@@ -37,6 +40,9 @@ const (
 	slugConfirmationRequired = "confirmation-required"
 	slugNotApplied           = "command-not-applied"
 	slugInternal             = "internal-error"
+	// the scenario tools' own answers (ADR 0008); the admin API has no scenario routes
+	slugScenarioNotFound = "scenario-not-found"
+	slugRunNotFound      = "scenario-run-not-found"
 )
 
 // toolError builds a tool-level error "<slug>: <detail>". Returned from a
@@ -52,7 +58,7 @@ func toolError(slug, detail string) error {
 func mapError(ctx context.Context, err error) error {
 	for _, entry := range errorCatalogue {
 		if errors.Is(err, entry.target) {
-			return toolError(entry.slug, err.Error())
+			return toolError(entry.slug, logReplacer.Replace(err.Error()))
 		}
 	}
 	var re *asrs.RejectError

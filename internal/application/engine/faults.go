@@ -120,7 +120,8 @@ type FaultChange struct {
 }
 
 // ApplyFault switches a fault on or off, or with dryRun reports what that would
-// do and changes nothing (no state, no record, nothing published). It validates
+// do and changes nothing (no state, no record, nothing published). It is the MCP
+// path: the ground truth names the injection as manual, via mcp. It validates
 // exactly like InjectFault. One difference to POST /faults, deliberate: clearing a
 // ROBOT_BATTERY fault drops its record and leaves the state of charge alone,
 // where the REST body would set the charge to its `value`.
@@ -131,13 +132,20 @@ func (e *Engine) ApplyFault(ctx context.Context, f Fault, dryRun bool) (FaultCha
 	if err != nil || dryRun {
 		return ch, err
 	}
+	return e.commitLocked(ctx, ch, Source{Kind: SourceManual, Via: ViaMCP})
+}
+
+// commitLocked applies a previewed change: the same path for the MCP tools and
+// for a scenario step, so both leave the same world and the same ground truth.
+// The caller holds e.mu.
+func (e *Engine) commitLocked(ctx context.Context, ch FaultChange, src Source) (FaultChange, error) {
 	ch.Applied = true
 	if ch.Fault.Kind == FaultRobotBattery && !ch.Fault.Active {
-		e.record(ch.Fault)
+		e.recordLocked(ch.Fault, src)
 		return ch, nil
 	}
-	err = e.injectLocked(ctx, ch.Fault)
-	e.record(ch.Fault)
+	err := e.injectLocked(ctx, ch.Fault)
+	e.recordLocked(ch.Fault, src)
 	return ch, err
 }
 
@@ -261,6 +269,8 @@ type ResetPlan struct {
 	Robots              int     // robots rebuilt from the world file
 	Asrs                int     // AS/RS systems rebuilt from the world file
 	FaultsCleared       []Fault // the active faults the reset drops
+	RunsDiscarded       int     // scenario runs (and results) in the history, which the reset drops
+	RunAborted          string  // the run in progress that the reset ends, if any
 	ContainersDiscarded int     // containers in racks and on ports that are lost
 	JobsDiscarded       int     // PLC jobs running or queued that are lost
 }
@@ -276,7 +286,10 @@ func (e *Engine) ResetWorld(ctx context.Context, dryRun bool) (ResetPlan, error)
 	if !e.hasWorld {
 		return ResetPlan{}, ErrNoWorld
 	}
-	plan := ResetPlan{Robots: len(e.world.Robots), Asrs: len(e.world.Asrs), FaultsCleared: []Fault{}}
+	plan := ResetPlan{Robots: len(e.world.Robots), Asrs: len(e.world.Asrs), FaultsCleared: []Fault{}, RunsDiscarded: len(e.scn.runs)}
+	if e.scn.active != nil {
+		plan.RunAborted = e.scn.active.id
+	}
 	for _, f := range e.faults {
 		plan.FaultsCleared = append(plan.FaultsCleared, f)
 	}
@@ -314,7 +327,8 @@ func (e *Engine) ResetWorld(ctx context.Context, dryRun bool) (ResetPlan, error)
 	slices.Sort(e.serials)
 	slices.Sort(e.systemIDs)
 	e.last, e.lastPub = map[string]robot.State{}, map[string]time.Time{}
-	e.disconnected, e.faults = map[string]bool{}, map[faultKey]Fault{}
+	e.disconnected, e.faults, e.causes = map[string]bool{}, map[faultKey]Fault{}, map[faultKey]Cause{}
+	e.dropRunsLocked()
 	plan.Applied = true
 	var errs []error
 	for _, s := range e.serials {

@@ -19,3 +19,37 @@ asrs:
       - {id: OUT1, aisle: 1, kind: OUTPUT, nodeId: ASRS1-OUT1}
       - {id: IN2, aisle: 2, kind: INPUT, nodeId: ASRS1-IN2}
       - {id: OUT2, aisle: 2, kind: OUTPUT, nodeId: ASRS1-OUT2}
+
+# Named fault scenarios (ADR 0008): a seeded fault timeline an agent or a test runs by name.
+# Each step happens atSimSeconds after the run starts, on the simulated clock, so the same
+# scenario with the same SIM_SPEED and TICK_INTERVAL gives the same result. kind is
+# inject_fault or clear_fault; faultKind, target and the parameters are those of POST /faults
+# (aisle for ASRS_UNIT, port for ASRS_NO_READ, value for ROBOT_BATTERY). settleSeconds (default 30)
+# is how long after the last step the run keeps watching for a fault to take effect and recover.
+# The emulator refuses to start when a scenario names an unknown fault kind or target.
+scenarios:
+  - name: block-and-clear-r1
+    description: R1 meets an obstacle for 20 simulated seconds, then the path is clear again.
+    seed: 1
+    steps:
+      - {atSimSeconds: 5, kind: inject_fault, faultKind: ROBOT_BLOCKED, target: R1}
+      - {atSimSeconds: 25, kind: clear_fault, faultKind: ROBOT_BLOCKED, target: R1}
+  - name: lose-and-regain-r2
+    description: R2 drops off the broker for 30 simulated seconds; orders sent to it meanwhile are dropped.
+    seed: 2
+    steps:
+      - {atSimSeconds: 5, kind: inject_fault, faultKind: ROBOT_DISCONNECT, target: R2}
+      - {atSimSeconds: 35, kind: clear_fault, faultKind: ROBOT_DISCONNECT, target: R2}
+  - name: hold-aisle-1
+    description: The unit of aisle 1 of ASRS1 is held for 20 simulated seconds; its jobs wait.
+    seed: 3
+    steps:
+      - {atSimSeconds: 5, kind: inject_fault, faultKind: ASRS_UNIT, target: ASRS1, aisle: 1}
+      - {atSimSeconds: 25, kind: clear_fault, faultKind: ASRS_UNIT, target: ASRS1, aisle: 1}
+  - name: low-battery-r3
+    description: R3's battery drops to 8 percent; recovery is the control side sending it to charge.
+    seed: 4
+    settleSeconds: 120
+    steps:
+      - {atSimSeconds: 5, kind: inject_fault, faultKind: ROBOT_BATTERY, target: R3, value: 8}
+      - {atSimSeconds: 10, kind: clear_fault, faultKind: ROBOT_BATTERY, target: R3}
