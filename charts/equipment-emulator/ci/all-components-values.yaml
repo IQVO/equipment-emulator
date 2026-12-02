@@ -16,6 +16,9 @@ podAnnotations:
   example.invalid/scrape: "false"
 podLabels:
   tier: wcs-test
+mcp:
+  enabled: true
+  port: 8090
 mqtt:
   url: tcp://mosquitto.example.invalid:1883
 config:

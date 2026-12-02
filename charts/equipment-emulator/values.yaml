@@ -36,6 +36,18 @@ service:
   port: 80
   targetPort: 8080
 
+# MCP server (ADR 0007): a second listener of the emulator process, because all
+# state lives in its memory. Default OFF: nothing listens and no port is
+# exposed; the chart then renders MCP_ADDR as empty, which disables the
+# listener (the binary's own default is :8090). With mcp.enabled the container
+# listens on mcp.port, the Service exposes it as port `mcp`, and the infra
+# values decide who may reach it. No auth (fleet decision 2026-09-11): switch
+# it on only in a test namespace. The chart has no route family, so there is no
+# HTTPRoute, no Kong annotation and no Agent Router parentRefs here.
+mcp:
+  enabled: false
+  port: 8090
+
 mqtt:
   url: tcp://mosquitto.warehouse-systems.svc.cluster.local:1883
 

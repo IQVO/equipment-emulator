@@ -8,14 +8,17 @@ description: "The emulator's interfaces: the admin REST API and the two MQTT pro
 
 # API overview
 
-The emulator has two kinds of interface: the **device protocols** over MQTT, which
-the WCS services consume, and the **admin REST API**, which tests and operators use
-to inspect the world, inject faults and seed stock. There is no Kafka, MCP or A2A
-interface ([ADR 0001](/docs/adr/0001-emulator-role-and-boundaries)).
+The emulator has three kinds of interface: the **device protocols** over MQTT, which
+the WCS services consume, the **admin REST API**, which tests and operators use
+to inspect the world, inject faults and seed stock, and an **MCP server**, which agents
+use to read the world and, on a human's approval, switch faults and reset it. There is no
+Kafka or A2A interface ([ADR 0001](/docs/adr/0001-emulator-role-and-boundaries),
+[ADR 0007](/docs/adr/0007-mcp-surface-for-agents)).
 
 | Interface | Source of truth | Notes |
 | --- | --- | --- |
 | REST (admin) | `apis/openapi.yaml` (OpenAPI 3.0.3, version 1.0.0) | The pages under *Equipment Emulator Admin API* in this section are generated from the spec with `npm run gen-api-docs`; do not edit them by hand. Served by `cmd/emulator` on `HTTP_ADDR` (default `:8080`). Unauthenticated (fleet decision 2026-09-11). No Kong route. |
+| MCP | `internal/adapters/inbound/mcp/testdata/tool_registry.golden.json` (the pinned tool registry) | Summarised on [MCP tools](/docs/api-reference/mcp). Streamable HTTP, stateless, on `MCP_ADDR` (default `:8090`; empty disables it). Unauthenticated. No route. |
 | MQTT | `apis/asyncapi.yaml` (AsyncAPI 2.6.0, version 1.0.0) | Summarised on [MQTT protocols](/docs/api-reference/mqtt); full rules in the [VDA 5050 subset](/docs/reference/vda5050-subset) and the [telegram protocol](/docs/reference/telegram-protocol). |
 
 ## Admin endpoints

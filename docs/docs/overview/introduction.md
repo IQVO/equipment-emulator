@@ -38,8 +38,10 @@ by decision:
 - **No Kafka, no CloudEvents, no outbox.** Nothing the emulator does is a business fact.
 - **No Postgres.** All state is in memory and lost on restart; the world comes from a
   YAML file at boot.
-- **No MCP server, no A2A agent.** Agents work with the WCS contexts, not with the
-  simulated devices.
+- **No A2A agent.** No simulator has one, and the emulator may not call siblings. It
+  does serve an MCP server (reads of the world, fault injection and a reset, all with a
+  dry run) from the same process on `MCP_ADDR`, because all state is in its memory
+  ([ADR 0007](/docs/adr/0007-mcp-surface-for-agents)).
 - **No Kong / Gateway API route.** The admin API is reached inside the cluster or by
   port-forward; it is unauthenticated (fleet decision 2026-09-11).
 - **No DDD artifact pack.** There is no domain model to describe; the device models

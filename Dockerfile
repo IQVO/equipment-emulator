@@ -42,6 +42,6 @@ COPY --from=build --chown=app:app /out/ ./
 COPY --from=build --chown=app:app /src/config/world.example.yaml /etc/emulator/world.yaml
 ENV WORLD_FILE=/etc/emulator/world.yaml
 USER 1000
-EXPOSE 8080
-# cmd/emulator is the only binary (admin API on :8080).
+EXPOSE 8080 8090
+# cmd/emulator is the only binary: the admin API on :8080 and the MCP server (ADR 0007) on :8090 (MCP_ADDR; empty disables it).
 ENTRYPOINT ["./emulator"]

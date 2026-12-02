@@ -49,6 +49,7 @@ const sidebars: SidebarsConfig = {
       items: [
         ...apiSidebar,
         'api-reference/mqtt',
+        'api-reference/mcp',
         {
           type: 'link',
           label: 'VDA 5050 v3 subset',
@@ -94,6 +95,11 @@ const sidebars: SidebarsConfig = {
           type: 'link',
           label: '0004 Simulated time, fault injection, admin API',
           href: '/docs/adr/0004-simulated-time-fault-injection-and-admin-api',
+        },
+        {
+          type: 'link',
+          label: '0007 An MCP surface for agents on a second listener',
+          href: '/docs/adr/0007-mcp-surface-for-agents',
         },
       ],
     },
