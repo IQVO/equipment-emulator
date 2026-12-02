@@ -46,7 +46,7 @@ internal/adapters/vda5050/     VDA 5050 v3 wire messages and mapping
 internal/adapters/telegram/    telegram codec, ACK deduplication, retransmitter
 internal/adapters/mqtt/        paho clients: one per robot, one per AS/RS; a span per message
 internal/adapters/inbound/http admin REST API (chi), application/problem+json errors
-internal/adapters/inbound/mcp  MCP server (ADR 0007): 5 L1 reads, 3 L3 writes with dry_run, served on MCP_ADDR
+internal/adapters/inbound/mcp  MCP server (ADRs 0007, 0008): 8 L1 reads, 4 L3 writes with dry_run, served on MCP_ADDR
 internal/adapters/inbound/requestlog  access-log middleware of the admin API
 internal/adapters/outbound/telemetry  OpenTelemetry setup, trace-correlated logs, the emulator's metrics (ADR 0005)
 internal/config/               environment and world file
@@ -62,7 +62,10 @@ fitness tests.
 announces every robot (`ONLINE`, factsheet, state) and then, every `TICK_INTERVAL` of
 wall time, calls `engine.Step` with `TICK_INTERVAL × SIM_SPEED` of simulated time.
 A step drives robots along their released nodes, runs their actions, drains and
-charges batteries, advances AS/RS jobs and publishes what changed.
+charges batteries, advances AS/RS jobs and publishes what changed. A running fault
+scenario ([ADR 0008](/docs/adr/0008-named-fault-scenarios-and-ground-truth)) is driven
+from the same step: its due steps fire right after the clock moves, and the world is
+observed after the robots and AS/RS ticked.
 
 A robot's `pick` or `drop` at a node that the world file maps to an AS/RS port
 (`ports[].nodeId`) moves the container between the robot and the port; that is the
