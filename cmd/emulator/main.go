@@ -69,6 +69,7 @@ func run(log *slog.Logger) error {
 	}
 	eng := engine.New(clock, robots, systems, nodes, rg, router)
 	eng.Configure(cfg.World, cfg.SimSpeed) // reset_world rebuilds from the world file; get_clock reports the speed
+	eng.SetScenarioHistory(cfg.ScenarioHistory)
 	px.set(eng)
 	instrument(log, eng, clock, rg, router)
 
@@ -87,7 +88,8 @@ func run(log *slog.Logger) error {
 	if mcpSrv := newMCPServer(cfg.MCPAddr, eng, log, tcfg.serviceName); mcpSrv != nil {
 		extra = append(extra, mcpSrv)
 	}
-	log.Info("emulator running", "robots", len(robots), "asrs", len(systems), "simSpeed", cfg.SimSpeed, "mcpAddr", cfg.MCPAddr)
+	log.Info("emulator running", "robots", len(robots), "asrs", len(systems), "simSpeed", cfg.SimSpeed, "mcpAddr", cfg.MCPAddr,
+		"scenarios", len(cfg.World.Scenarios), "scenarioHistory", cfg.ScenarioHistory)
 	step := simclock.Scale(cfg.TickInterval, cfg.SimSpeed)
 	return serve(ctx, srv, cfg.TickInterval, func() {
 		if err := eng.Step(ctx, step); err != nil {
