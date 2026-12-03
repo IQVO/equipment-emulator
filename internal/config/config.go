@@ -20,7 +20,9 @@ type Config struct {
 	MCPAddr      string
 	SimSpeed     float64
 	TickInterval time.Duration
-	World        engine.World
+	// ScenarioHistory is how many scenario runs are kept in memory (ADR 0008).
+	ScenarioHistory int
+	World           engine.World
 }
 
 func env(key, def string) string {
@@ -54,6 +56,10 @@ func Load() (Config, error) {
 	if c.TickInterval, err = time.ParseDuration(env("TICK_INTERVAL", "100ms")); err != nil || c.TickInterval <= 0 {
 		return Config{}, fmt.Errorf("TICK_INTERVAL must be a positive duration")
 	}
+	if c.ScenarioHistory, err = strconv.Atoi(env("SCENARIO_HISTORY", strconv.Itoa(engine.DefaultScenarioHistory))); err != nil ||
+		c.ScenarioHistory < 1 || c.ScenarioHistory > engine.MaxScenarioHistory {
+		return Config{}, fmt.Errorf("SCENARIO_HISTORY must be a whole number from 1 to %d", engine.MaxScenarioHistory)
+	}
 	path := os.Getenv("WORLD_FILE")
 	if path == "" {
 		return Config{}, fmt.Errorf("WORLD_FILE is required")
@@ -63,6 +69,10 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	if err := yaml.Unmarshal(b, &c.World); err != nil {
+		return Config{}, fmt.Errorf("WORLD_FILE: %w", err)
+	}
+	// a scenario that names an unknown fault kind or target stops the boot (ADR 0008)
+	if _, err := c.World.CompileScenarios(); err != nil {
 		return Config{}, fmt.Errorf("WORLD_FILE: %w", err)
 	}
 	return c, nil

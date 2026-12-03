@@ -25,6 +25,7 @@ config:
   httpAddr: ":8080"
   simSpeed: "10"
   tickInterval: "50ms"
+  scenarioHistory: "5"
   worldFile: /etc/emulator/world.yaml
 otel:
   enabled: true

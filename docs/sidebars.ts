@@ -101,6 +101,11 @@ const sidebars: SidebarsConfig = {
           label: '0007 An MCP surface for agents on a second listener',
           href: '/docs/adr/0007-mcp-surface-for-agents',
         },
+        {
+          type: 'link',
+          label: '0008 Named fault scenarios and ground truth',
+          href: '/docs/adr/0008-named-fault-scenarios-and-ground-truth',
+        },
       ],
     },
   ],

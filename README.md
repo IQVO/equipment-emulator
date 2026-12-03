@@ -61,7 +61,9 @@ type, has no database, no A2A agent and no Kong route: none of these apply to te
 infrastructure ([ADR 0001](docs/adr/0001-emulator-role-and-boundaries.md)). It does
 serve an MCP server on a second listener of the same process, because all state is in
 its memory: five reads and three L3 writes with a dry run
-([ADR 0007](docs/adr/0007-mcp-surface-for-agents.md)).
+([ADR 0007](docs/adr/0007-mcp-surface-for-agents.md)), plus named fault scenarios with
+results and the ground truth of every injected fault for scoring a diagnosis
+([ADR 0008](docs/adr/0008-named-fault-scenarios-and-ground-truth.md)).
 Its peers connect to the same MQTT broker:
 
 | Peer | Protocol | Topics |
@@ -86,6 +88,7 @@ WORLD_FILE=config/world.example.yaml SIM_SPEED=10 go run ./cmd/emulator
 | `MQTT_URL` | `tcp://localhost:1883` | MQTT broker |
 | `HTTP_ADDR` | `:8080` | Admin API listen address |
 | `MCP_ADDR` | `:8090` | MCP server listen address (ADR 0007); set it to empty to disable the server |
+| `SCENARIO_HISTORY` | `20` | how many scenario runs and results are kept in memory, 1 to 1000 (ADR 0008) |
 | `SIM_SPEED` | `1` | Simulated seconds per wall-clock second (must be positive) |
 | `TICK_INTERVAL` | `100ms` | Wall-clock interval between simulation ticks |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | OTLP/gRPC Collector endpoint; empty turns telemetry off |

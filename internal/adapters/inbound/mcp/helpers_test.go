@@ -54,15 +54,18 @@ type harness struct {
 	rec     *recorder
 }
 
-func newHarness(t *testing.T) *harness {
+func newHarness(t *testing.T) *harness { return newHarnessWith(t, testWorld) }
+
+// newHarnessWith is newHarness over another world (one that declares scenarios, say).
+func newHarnessWith(t *testing.T, w engine.World) *harness {
 	t.Helper()
-	clock, robots, systems, nodes, err := testWorld.Build(time.Date(2026, 12, 2, 8, 0, 0, 0, time.UTC))
+	clock, robots, systems, nodes, err := w.Build(time.Date(2026, 12, 2, 8, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
 	rec := &recorder{}
 	eng := engine.New(clock, robots, systems, nodes, rec, rec)
-	eng.Configure(testWorld, 10)
+	eng.Configure(w, 10)
 	return &harness{session: connectSession(t, inboundmcp.Deps{Emulator: eng}), eng: eng, rec: rec}
 }
 

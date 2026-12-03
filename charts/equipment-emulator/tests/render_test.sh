@@ -12,7 +12,7 @@ cm_name="$(awk '/^  name:/ {print $2; exit}' <<<"$configmap")"
 [[ -n "$cm_name" ]] || fail "could not read the ConfigMap name"
 
 grep -A3 'envFrom:' <<<"$deployment" | grep -q "name: $cm_name" || fail "Deployment does not mount the ConfigMap via envFrom"
-for v in MQTT_URL HTTP_ADDR MCP_ADDR WORLD_FILE SIM_SPEED TICK_INTERVAL; do
+for v in MQTT_URL HTTP_ADDR MCP_ADDR WORLD_FILE SIM_SPEED TICK_INTERVAL SCENARIO_HISTORY; do
   grep -q "name: $v\$" <<<"$deployment" || fail "Deployment does not render $v"
   grep -q "^  $v: " <<<"$configmap" || fail "ConfigMap does not carry $v"
 done
@@ -27,6 +27,12 @@ grep -q 'memory: 64Mi' <<<"$deployment" || fail "memory request must be 64Mi"
 renamed="$(render --show-only templates/deployment.yaml --set mqtt.url=tcp://x:1 --set config.simSpeed=5)"
 grep -A1 'name: MQTT_URL$' <<<"$renamed" | grep -q 'tcp://x:1' || fail "mqtt.url does not reach MQTT_URL"
 grep -A1 'name: SIM_SPEED$' <<<"$renamed" | grep -q '"5"' || fail "config.simSpeed does not reach SIM_SPEED"
+
+# Scenario history (ADR 0008): twenty runs by default, config.scenarioHistory reaches SCENARIO_HISTORY,
+# and the world file ships the named scenarios.
+[[ "$(env_value SCENARIO_HISTORY "$deployment")" == '"20"' ]] || fail "SCENARIO_HISTORY must default to 20"
+[[ "$(env_value SCENARIO_HISTORY "$(render --show-only templates/deployment.yaml --set config.scenarioHistory=7)")" == '"7"' ]] || fail "config.scenarioHistory does not reach SCENARIO_HISTORY"
+grep -q 'block-and-clear-r1' <<<"$configmap" || fail "the world file of the ConfigMap must declare the example scenarios"
 
 # MCP server (ADR 0007): default OFF. The Deployment renders MCP_ADDR as empty (an unset
 # variable would mean :8090), exposes no mcp port and the Service carries only http.
@@ -53,6 +59,7 @@ for want in 'name: ghcr-pull' 'serviceAccountName: equipment-emulator-ci' 'examp
   grep -q -- "$want" <<<"$all" || fail "all-components-values: '$want' does not reach the render"
 done
 [[ "$(grep -c '^kind: Deployment' <<<"$all")" == 1 ]] || fail "all-components-values: expected exactly one Deployment"
+[[ "$(env_value SCENARIO_HISTORY "$all")" == '"5"' ]] || fail "all-components-values: scenarioHistory does not reach SCENARIO_HISTORY"
 
 # Observability env (ADR 0005): rendered by default, OTEL_* only while otel.enabled.
 [[ "$(env_value OTEL_EXPORTER_OTLP_ENDPOINT "$deployment")" == '"otel-collector.observability.svc.cluster.local:4317"' ]] || fail "default OTEL_EXPORTER_OTLP_ENDPOINT is not the cluster Collector"

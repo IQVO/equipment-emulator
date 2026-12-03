@@ -20,14 +20,16 @@ import (
 //	go test ./internal/adapters/inbound/mcp -run TestToolRegistryGolden -update
 var update = flag.Bool("update", false, "rewrite the MCP tool registry golden file")
 
-// wantTools is the curated tool set (docs/adr/0007) and the authority level each declares.
+// wantTools is the curated tool set (docs/adr/0007, extended by docs/adr/0008) and the authority level each declares.
 var wantTools = map[string]string{
 	"list_robots": "L1", "get_robot": "L1", "get_asrs": "L1", "list_faults": "L1", "get_clock": "L1",
 	"inject_fault": "L3", "clear_fault": "L3", "reset_world": "L3",
+	"list_scenarios": "L1", "get_scenario_result": "L1", "explain_robot": "L1", "run_scenario": "L3",
 }
 
-// maxTools is the tool budget. Raising it is a deliberate, reviewed act (an ADR 0007 amendment).
-const maxTools = 8
+// maxTools is the tool budget. Raising it is a deliberate, reviewed act: ADR 0007
+// set it at eight, ADR 0008 raised it to twelve for the scenario tools and explain_robot.
+const maxTools = 12
 
 // forbiddenSeams are the engine members the adapter must never reference: the
 // commands that belong to MQTT (orders, instant actions, PLC jobs), the seeding
@@ -38,27 +40,37 @@ var forbiddenSeams = []string{
 	"Seed", "PlaceAtPort", "Step", "Announce", "AnnounceRobot", "InjectFault",
 }
 
-// seamViolations returns one message per forbidden identifier src references.
-// It tokenises src, so a comment or a string that merely names a seam is not a reference.
+// seamViolations returns one message per forbidden identifier src CALLS. It tokenises
+// src, so a comment or a string that merely names a seam is not a reference, and an
+// identifier that is not followed by "(" is not a call: the scenario views have a
+// field called Seed and a number called Step (ADR 0008), which are data of the
+// scenario, not the engine's Seed and Step. A method value (f := e.Seed) is no
+// bypass: it needs the method in the Emulator interface, and
+// TestOnlyTheFaultResetScenarioAndGroundTruthUseCasesAreInTheEmulatorSeam pins that list.
 func seamViolations(src, name string) []string {
-	idents := map[string]bool{}
+	called := map[string]bool{}
 	fset := token.NewFileSet()
 	file := fset.AddFile(name, fset.Base(), len(src))
 	var sc scanner.Scanner
 	sc.Init(file, []byte(src), func(token.Position, string) {}, 0)
+	prev := ""
 	for {
 		_, tok, lit := sc.Scan()
 		if tok == token.EOF {
 			break
 		}
+		if tok == token.LPAREN && prev != "" {
+			called[prev] = true
+		}
+		prev = ""
 		if tok == token.IDENT {
-			idents[lit] = true
+			prev = lit
 		}
 	}
 	var out []string
 	for _, seam := range forbiddenSeams {
-		if idents[seam] {
-			out = append(out, name+" references "+seam+", which the MCP surface must not use (docs/adr/0007)")
+		if called[seam] {
+			out = append(out, name+" calls "+seam+", which the MCP surface must not use (docs/adr/0007)")
 		}
 	}
 	return out
@@ -199,6 +211,14 @@ func TestSeamSensorFailsOnForbiddenSeams(t *testing.T) {
 	if got := seamViolations("d.Emulator.ApplyFault(ctx, f, true); d.Emulator.ResetWorld(ctx, true); a.SeedLike // Step Seed\nx := \"HandleOrder\"", "fixture.go"); len(got) != 0 {
 		t.Errorf("the allowed use cases were flagged: %v", got)
 	}
+	// ADR 0008: data called Seed or Step is not the engine's use case
+	if got := seamViolations("v := view{Seed: s.Seed, Step: st.Step}\ntype view struct {\n\tSeed int64\n\tStep int\n}", "fixture.go"); len(got) != 0 {
+		t.Errorf("a field named like a seam was flagged: %v", got)
+	}
+	// a call split over lines, or spaced, is still a call
+	if got := seamViolations("d.Emulator.Step (\n\tctx, dt)", "fixture.go"); len(got) != 1 {
+		t.Errorf("a spaced call was not flagged: %v", got)
+	}
 	for _, src := range adapterSources(t) {
 		for _, v := range seamViolations(src.src, src.name) {
 			t.Error(v)
@@ -207,8 +227,9 @@ func TestSeamSensorFailsOnForbiddenSeams(t *testing.T) {
 }
 
 // The injected-faults engine seam is the REST path (InjectFault); this adapter goes through
-// ApplyFault so a dry run and the change share one description.
-func TestOnlyTheFaultAndResetWritesAreInTheEmulatorSeam(t *testing.T) {
+// ApplyFault so a dry run and the change share one description. The scenario runs and the
+// ground truth (ADR 0008) are the only other members: nothing that orders, seeds or steps.
+func TestOnlyTheFaultResetScenarioAndGroundTruthUseCasesAreInTheEmulatorSeam(t *testing.T) {
 	src, err := os.ReadFile("tools.go")
 	if err != nil {
 		t.Fatal(err)
@@ -220,7 +241,7 @@ func TestOnlyTheFaultAndResetWritesAreInTheEmulatorSeam(t *testing.T) {
 		methods = append(methods, strings.TrimSpace(line[:strings.Index(line+"(", "(")]))
 	}
 	sort.Strings(methods)
-	want := "ActiveFaults,ApplyFault,Asrs,Clock,IsDisconnected,ResetWorld,Robots"
+	want := "ActiveFaults,ApplyFault,Asrs,Causes,Clock,IsDisconnected,ResetWorld,Robots,RunScenario,ScenarioResult,ScenarioRuns,Scenarios"
 	if strings.Join(methods, ",") != want {
 		t.Fatalf("the Emulator seam is %v, want exactly %s", methods, want)
 	}

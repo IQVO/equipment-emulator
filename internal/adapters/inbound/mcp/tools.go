@@ -12,7 +12,8 @@ import (
 
 // Emulator is the slice of the application layer this adapter uses: the reads
 // the admin REST API serves (robots, an AS/RS) plus the fault and reset use
-// cases. *engine.Engine implements it. It deliberately lacks HandleOrder,
+// cases, plus the named scenario runs and the ground truth of diagnosis (Scenarios,
+// RunScenario, ScenarioResult, ScenarioRuns, Causes: ADR 0008). *engine.Engine implements it. It deliberately lacks HandleOrder,
 // HandleInstantActions, SubmitJob, CancelJob, Seed, PlaceAtPort and Step: an
 // agent never commands a robot or a PLC, never seeds stock and never drives the
 // clock (docs/adr/0007; governance_test.go).
@@ -24,6 +25,11 @@ type Emulator interface {
 	Clock() engine.ClockView
 	ApplyFault(ctx context.Context, f engine.Fault, dryRun bool) (engine.FaultChange, error)
 	ResetWorld(ctx context.Context, dryRun bool) (engine.ResetPlan, error)
+	Scenarios() ([]engine.Scenario, error)
+	RunScenario(name string, dryRun bool) (engine.RunPlan, error)
+	ScenarioResult(id string) (engine.RunResult, error)
+	ScenarioRuns() []engine.RunSummary
+	Causes(target string) []engine.Cause
 }
 
 // Deps is everything the MCP tools need, injected by the composition root.
@@ -62,6 +68,15 @@ type clearFaultInput struct {
 	DryRun bool   `json:"dry_run,omitempty" jsonschema:"optional; true returns exactly what would change and changes nothing; omitted or false applies the change"`
 }
 
+type runScenarioInput struct {
+	Scenario string `json:"scenario" jsonschema:"the scenario name from list_scenarios, e.g. block-and-clear-r1"`
+	DryRun   bool   `json:"dry_run,omitempty" jsonschema:"optional; true returns the exact timeline the run would execute and changes nothing; omitted or false starts the run"`
+}
+
+type scenarioResultInput struct {
+	RunID string `json:"runId" jsonschema:"the run id run_scenario answered, e.g. run-1; list_scenarios names the recent ones"`
+}
+
 type resetWorldInput struct {
 	Confirm bool `json:"confirm,omitempty" jsonschema:"optional for a dry run, required as true to apply: the explicit confirmation of a destructive reset"`
 	DryRun  bool `json:"dry_run,omitempty" jsonschema:"optional; true returns what the reset would discard and changes nothing"`
@@ -79,16 +94,21 @@ type faultsOutput struct {
 
 // --- registry -----------------------------------------------------------------
 
-// registerTools adds the eight tools. The annotation literal is inlined per
+// registerTools adds the twelve tools. The annotation literal is inlined per
 // tool so the fleet's static authority sensor can prove ReadOnlyHint: the five
 // reads are annotated read-only, idempotent and closed-world and declare L1; the
 // three writes are not read-only, closed-world (the simulated world is the
 // emulator's own) and declare L3 (Agentic Standard v2, ADR 0007). TestToolSurface
 // pins the set; reset_world alone is annotated destructive.
 func (d Deps) registerTools(server *mcp.Server) {
+	d.registerReads(server)
+	d.registerScenarioTools(server)
+	d.registerWrites(server)
+}
+
+// registerReads adds the five reads of ADR 0007.
+func (d Deps) registerReads(server *mcp.Server) {
 	closedWorld := false
-	destructive := true
-	notDestructive := false
 
 	addTool(server, &mcp.Tool{
 		Name: "list_robots",
@@ -130,6 +150,53 @@ func (d Deps) registerTools(server *mcp.Server) {
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &closedWorld},
 		Meta:        authorityMeta(authorityL1),
 	}, d.getClock)
+}
+
+// registerScenarioTools adds the named scenarios and the ground truth of diagnosis (ADR 0008):
+// three reads and the L3 run_scenario.
+func (d Deps) registerScenarioTools(server *mcp.Server) {
+	closedWorld := false
+	notDestructive := false
+
+	addTool(server, &mcp.Tool{
+		Name: "explain_robot",
+		Description: "Ground truth for diagnosis: the injected cause currently or last affecting one robot's state, from the emulator's own record. For each fault: its kind, the simulated time it was injected, its source (a manual injection, via the admin API or MCP, or a scenario name, run and step), whether it is still active (or when and by what it was cleared) and the get_robot fields it explains. " +
+			"Use it to score a diagnosis of why the robot is stopped. A robot nothing was injected on answers an empty list: its state is its own. Read-only; an unknown serial number fails with robot-not-found. For an AS/RS the same causes are on get_asrs.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &closedWorld},
+		Meta:        authorityMeta(authorityL1),
+	}, d.explainRobot)
+
+	addTool(server, &mcp.Tool{
+		Name: "list_scenarios",
+		Description: "List the named fault scenarios the world file declares: each a seeded timeline of steps (simulated seconds after the start, inject_fault or clear_fault, the fault) that run_scenario executes on the simulated clock, plus the recent runs (run id, scenario, status) whose results get_scenario_result returns. " +
+			"Read-only.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &closedWorld},
+		Meta:        authorityMeta(authorityL1),
+	}, d.listScenarios)
+
+	addTool(server, &mcp.Tool{
+		Name: "get_scenario_result",
+		Description: "Read the result of a scenario run: its status (pending, running or done), the steps executed with their simulated times and what the emulator itself observed: the VDA 5050 orders it received per robot, the state transitions of robots and AS/RS units with simulated timestamps, " +
+			"and for each injected fault when its effect showed, when it was cleared and the time to recovery in simulated seconds. When done, the verdict (pass, and the reasons it failed) is computed from those observations only, never from a sibling. Read-only; an unknown or evicted run id fails with scenario-run-not-found.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &closedWorld},
+		Meta:        authorityMeta(authorityL1),
+	}, d.getScenarioResult)
+
+	addTool(server, &mcp.Tool{
+		Name: "run_scenario",
+		Description: "L3, changes the simulated world on human approval: start a named fault scenario (list_scenarios). Its steps inject and clear faults at their simulated times, driven by the simulated clock, so the same scenario with the same tick gives the same result; read the outcome with get_scenario_result using the run id returned. " +
+			"One run at a time: a second call fails with scenario-already-running naming the run in the way. Pass dry_run=true first: it returns the exact timeline the run would execute (each step with the simulated time it would fire at) and changes nothing. " +
+			"An unknown name fails with scenario-not-found. reset_world drops the runs and ends a running one.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &notDestructive, IdempotentHint: false, OpenWorldHint: &closedWorld},
+		Meta:        authorityMeta(authorityL3),
+	}, d.runScenario)
+}
+
+// registerWrites adds the three L3 writes of ADR 0007.
+func (d Deps) registerWrites(server *mcp.Server) {
+	closedWorld := false
+	destructive := true
+	notDestructive := false
 
 	addTool(server, &mcp.Tool{
 		Name: "inject_fault",
@@ -208,7 +275,7 @@ func (d Deps) getAsrs(_ context.Context, in asrsInput) (asrsView, error) {
 	if !ok {
 		return asrsView{}, toolError("asrs-not-found", "unknown asrs: "+logReplacer.Replace(in.AsrsID))
 	}
-	return toAsrsView(v, d.Emulator.ActiveFaults()), nil
+	return toAsrsView(v, d.Emulator.ActiveFaults(), d.Emulator.Causes(in.AsrsID)), nil
 }
 
 func (d Deps) listFaults(_ context.Context, _ emptyInput) (faultsOutput, error) {

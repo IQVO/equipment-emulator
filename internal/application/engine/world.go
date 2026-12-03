@@ -13,6 +13,8 @@ import (
 type World struct {
 	Robots []RobotSpec `yaml:"robots"`
 	Asrs   []AsrsSpec  `yaml:"asrs"`
+	// Scenarios are named fault timelines (ADR 0008); see scenario.go.
+	Scenarios []ScenarioSpec `yaml:"scenarios"`
 }
 
 type RobotSpec struct {
@@ -50,6 +52,9 @@ func secs(s float64) time.Duration { return time.Duration(s * float64(time.Secon
 
 // Build creates the simulation objects described by the world.
 func (w World) Build(start time.Time) (*simclock.Sim, []*robot.Robot, []*asrs.System, map[string]PortNode, error) {
+	if _, err := w.CompileScenarios(); err != nil {
+		return nil, nil, nil, nil, err
+	}
 	robots, err := w.buildRobots()
 	if err != nil {
 		return nil, nil, nil, nil, err

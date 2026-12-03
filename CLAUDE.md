@@ -17,8 +17,9 @@ description: `SPEC.md`.
    module root (`TestNoGoFilesAtRepoRoot`); the godog runner lives in features/.
 3. **No auth layer on REST** (fleet-wide revert 2026-09-11): never add bearer/JWT/API-key middleware
    (`TestNoAuthMiddlewareReintroduced`).
-4. **No calls to sibling contexts.** The emulator speaks only MQTT (VDA 5050, AS/RS telegrams) and its admin
-   REST API (`.claude/rules/fleet/context-boundaries.md`).
+4. **No calls to sibling contexts.** The emulator speaks only MQTT (VDA 5050, AS/RS telegrams), its admin
+   REST API and an MCP surface on `MCP_ADDR` (ADR 0007: served in-process by `cmd/emulator`, there is no
+   separate MCP binary, because all state is in memory; unauthenticated, no A2A) (`.claude/rules/fleet/context-boundaries.md`).
 5. **An ADR comes first** for a new cross-context contract or any auth.
 6. **Wire formats.** Robots speak VDA 5050 v3.0.0 over MQTT at QoS 1. The AS/RS PLC speaks telegram
    protocol v1 on topics `asrs/v1/<asrsId>/down` and `asrs/v1/<asrsId>/up`.
@@ -40,7 +41,7 @@ make harness-test # unit-test the agent hooks
 ```
 
 `cmd/emulator` reads `WORLD_FILE` (required), `MQTT_URL` (`tcp://localhost:1883`), `HTTP_ADDR` (`:8080`),
-`SIM_SPEED` (`1`) and `TICK_INTERVAL` (`100ms`); see README.md and `config/world.example.yaml`.
+`SIM_SPEED` (`1`), `TICK_INTERVAL` (`100ms`) and `MCP_ADDR` (`:8090`; empty disables MCP); see README.md and `config/world.example.yaml`.
 
 ## Where things are written down (read before editing the matching area)
 
@@ -52,8 +53,8 @@ make harness-test # unit-test the agent hooks
   byte-identical in every repo; add a row in warehouse-harness-template first).
   `.claude/memory/MEMORY.md`: this repo's own durable heuristics.
 - `docs/before-first-release.md`: packaging checklist to finish before the first develop -> main release.
-- `docs/adr/`: ADRs 0001-0004 (role and boundaries, VDA 5050 subset, telegram protocol v1, simulated
-  time / faults / admin API); index `docs/adr/index.md`.
+- `docs/adr/`: ADRs 0001-0008 (role and boundaries, VDA 5050 subset, telegram protocol v1, simulated
+  time / faults / admin API, REST guideline, MCP surface, named fault scenarios and ground truth); index `docs/adr/index.md`.
 - `docs/docs/`: the Docusaurus site (build: `cd docs && npm ci && npm run build`). After an
   `apis/openapi.yaml` change run `npm run gen-api-docs equipment-emulator` and commit
   `docs/docs/api-reference/rest` (CI `docs-api-drift`). `docs/vda5050-subset.md`,

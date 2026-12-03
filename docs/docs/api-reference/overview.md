@@ -11,9 +11,12 @@ description: "The emulator's interfaces: the admin REST API and the two MQTT pro
 The emulator has three kinds of interface: the **device protocols** over MQTT, which
 the WCS services consume, the **admin REST API**, which tests and operators use
 to inspect the world, inject faults and seed stock, and an **MCP server**, which agents
-use to read the world and, on a human's approval, switch faults and reset it. There is no
+use to read the world and, on a human's approval, switch faults, run named fault scenarios
+and reset it. There is no
 Kafka or A2A interface ([ADR 0001](/docs/adr/0001-emulator-role-and-boundaries),
-[ADR 0007](/docs/adr/0007-mcp-surface-for-agents)).
+[ADR 0007](/docs/adr/0007-mcp-surface-for-agents),
+[ADR 0008](/docs/adr/0008-named-fault-scenarios-and-ground-truth)); scenarios and ground truth
+are MCP only, by decision (ADR 0008, decision 14).
 
 | Interface | Source of truth | Notes |
 | --- | --- | --- |
