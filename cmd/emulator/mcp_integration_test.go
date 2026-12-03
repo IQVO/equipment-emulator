@@ -326,6 +326,7 @@ func TestScenarioBlocksARobotAndClearsItAndTheResultAndGroundTruthSayWhatHappene
 			t.Fatalf("%s %v: err %v, result %+v", name, args, err, res)
 		}
 		sc, _ := res.StructuredContent.(map[string]any)
+		sc = plainJSON(sc) // numbers as float64 (go-sdk 1.9)
 		return sc
 	}
 	waitDone := func(runID string) map[string]any {
