@@ -38,7 +38,9 @@ rebuilt from the world file; rack stock must be seeded again.
 ## Clear faults
 
 Every fault is switched off with the same `POST /faults` body and `"active": false`.
-`GET /robots` lists each robot's active error types (`.items[]`, follow `nextCursor` past 100 robots); `GET /asrs/{asrsId}` shows unit
+`GET /robots` lists each robot's active error types (`.items[]`, follow `nextCursor` past 100 robots) and its
+`fieldViolation` flag (`true` while a `ROBOT_FIELD_VIOLATION` fault is on: the robot stands still and reports
+`safetyState.fieldViolation` on MQTT, with no error type, ADR 0009); `GET /asrs/{asrsId}` shows unit
 states (`HELD` while an `ASRS_UNIT` fault is on).
 
 ## Run a fault scenario

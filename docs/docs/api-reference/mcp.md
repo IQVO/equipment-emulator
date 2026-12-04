@@ -20,7 +20,7 @@ whole registry is pinned by `internal/adapters/inbound/mcp/testdata/tool_registr
 
 | Tool | Arguments | Answers |
 | --- | --- | --- |
-| `list_robots` | none | every robot: connected, order, last node, position, battery, load, reported errors, injected faults |
+| `list_robots` | none | every robot: connected, order, last node, position, battery, load, `fieldViolation` (true while a `ROBOT_FIELD_VIOLATION` fault holds it; never an error), reported errors, injected faults |
 | `get_robot` | `serialNumber` | one robot (the same fields); unknown: `robot-not-found` |
 | `get_asrs` | `asrsId` | racks, ports, aisle unit states, queues and the injected faults; unknown: `asrs-not-found` |
 | `list_faults` | none | the faults switched on now, sorted by kind and target |
@@ -39,7 +39,7 @@ result can be compared. Repeating a call converges.
 
 | Tool | Arguments | Notes |
 | --- | --- | --- |
-| `inject_fault` | `kind`, `target`, `aisle` (ASRS_UNIT), `port` (ASRS_NO_READ), `value` (ROBOT_BATTERY, 0 to 100), `dry_run` | kinds: `ROBOT_BLOCKED`, `ROBOT_BATTERY`, `ROBOT_DISCONNECT`, `ASRS_UNIT`, `ASRS_NO_READ`; anything else: `unknown-fault-kind` |
+| `inject_fault` | `kind`, `target`, `aisle` (ASRS_UNIT), `port` (ASRS_NO_READ), `value` (ROBOT_BATTERY, 0 to 100), `dry_run` | kinds: `ROBOT_BLOCKED`, `ROBOT_FIELD_VIOLATION` (a person in the protective field: the robot stops and reports `fieldViolation: true` in `get_robot`, with no error), `ROBOT_BATTERY`, `ROBOT_DISCONNECT`, `ASRS_UNIT`, `ASRS_NO_READ`; anything else: `unknown-fault-kind` |
 | `clear_fault` | `kind`, `target`, `aisle`, `port`, `dry_run` | clearing a clear fault is `changed: false`; clearing `ROBOT_BATTERY` drops the record and leaves the charge |
 | `run_scenario` | `scenario`, `dry_run` | starts a named scenario (one run at a time: `scenario-already-running`); a dry run returns the exact timeline, each step with the simulated time it would fire at, and changes nothing; the real call returns the same fields and the `runId` |
 | `reset_world` | `confirm`, `dry_run` | destructive: rebuilds the world from the world file, dropping every fault, container, PLC job and scenario run; needs `confirm: true` unless `dry_run`; simulated time is not reset |

@@ -25,8 +25,8 @@ adapters (`internal/adapters/vda5050`, `internal/adapters/telegram`).
 - **Unit** — the combined shuttle-and-lift of one aisle, id `A<aisle>`, state `IDLE` | `EXECUTE` |
   `HELD` (PackML names).
 - **No-read** — a `PORT_ARRIVAL` without a container id (barcode fault on an output port).
-- **Fault** — an admin-injected condition: `ROBOT_BLOCKED`, `ROBOT_BATTERY`, `ROBOT_DISCONNECT`,
-  `ASRS_UNIT`, `ASRS_NO_READ`.
+- **Fault** — an admin-injected condition: `ROBOT_BLOCKED`, `ROBOT_FIELD_VIOLATION` (a person in the
+  protective field), `ROBOT_BATTERY`, `ROBOT_DISCONNECT`, `ASRS_UNIT`, `ASRS_NO_READ`.
 - **Simulated time** — `simclock.Sim`, advanced only by the engine; `SIM_SPEED` scales it.
 
 ## Aggregates and their invariants
@@ -41,8 +41,8 @@ adapters (`internal/adapters/vda5050`, `internal/adapters/telegram`).
   - An update with a lower `UpdateID` → `OUTDATED_ORDER_UPDATE`; equal → `SAME_ORDER_UPDATE_ID`;
     it must start at the last released node of the current order → else `VALIDATION_FAILURE`.
   - It drives only the released base, never into the horizon; speed is the configured speed capped
-    by an edge `MaxSpeed`. It does not move while blocked, charging, or at 0 % state of charge, and
-    stops short of a node when the battery runs dry.
+    by an edge `MaxSpeed`. It does not move while blocked, field-violated, charging, or at 0 % state of
+    charge, and stops short of a node when the battery runs dry.
   - Node actions run one at a time; a refused `pick`/`drop` (already loaded, nothing to drop, port
     refuses) fails the action with `LOAD_NOT_AVAILABLE` and holds the robot on that node.
   - `cancelOrder` fails every unfinished action and clears the order but keeps `orderId` and
@@ -50,7 +50,8 @@ adapters (`internal/adapters/vda5050`, `internal/adapters/telegram`).
     action → `INVALID_INSTANT_ACTION`.
   - A new order clears `errors` and `instantActionStates`; both are bounded to the 50 most recent
     (`MaxReported`). `ROBOT_BLOCKED` (`CRITICAL`) and `BATTERY_EMPTY` (`FATAL`) are derived in
-    every snapshot while the condition holds. State of charge stays within 0-100.
+    every snapshot while the condition holds. A field violation adds no error: `FieldViolation` in the
+    snapshot is what VDA 5050 `safetyState.fieldViolation` carries (ADR 0009). State of charge stays within 0-100.
 - **`asrs.System`**:
   - The layout needs positive aisles, levels and slots; every port lies on an existing aisle.
   - `Submit` refuses at once (the reason goes back in the ACK): `UNKNOWN_PORT`, `WRONG_PORT_KIND`,
