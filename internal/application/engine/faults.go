@@ -222,6 +222,8 @@ func (e *Engine) previewRobotLocked(ch *FaultChange, f Fault, on bool) error {
 			return err
 		}
 		batteryChange(ch, r.Snapshot().StateOfCharge, on)
+	default:
+		return fmt.Errorf("%w %q", ErrUnknownFaultKind, f.Kind)
 	}
 	return nil
 }
