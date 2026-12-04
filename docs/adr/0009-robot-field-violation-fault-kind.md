@@ -7,8 +7,7 @@
   [ADR 0004](/docs/adr/0004-simulated-time-fault-injection-and-admin-api) and
   [ADR 0007](/docs/adr/0007-mcp-surface-for-agents) item 4, and the effect-and-recovery table of
   [ADR 0008](/docs/adr/0008-named-fault-scenarios-and-ground-truth) item 7. Those bodies stay as written; this
-  ADR is the record of the change. Plan: warehouse-systems
-  `.hermes/plans/2026-12-03_211026-mixed-traffic-area-control.md`, task E1.
+  ADR is the record of the change.
 
 ## Context
 
