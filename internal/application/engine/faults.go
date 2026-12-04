@@ -161,26 +161,8 @@ func (e *Engine) previewLocked(f Fault) (FaultChange, error) {
 	}
 	_, on := e.faults[keyOf(f)]
 	switch f.Kind {
-	case FaultRobotBlocked:
-		if _, err := e.robot(f.Target); err != nil {
-			return ch, err
-		}
-		onOff(&ch, on, "not blocked", "blocked", []string{
-			fmt.Sprintf("robot %s stops and reports a CRITICAL ROBOT_BLOCKED error in its next VDA 5050 state", f.Target),
-			fmt.Sprintf("robot %s resumes its order and the ROBOT_BLOCKED error leaves its VDA 5050 state", f.Target)})
-	case FaultRobotDisconnect:
-		if _, err := e.robot(f.Target); err != nil {
-			return ch, err
-		}
-		onOff(&ch, e.disconnected[f.Target], "connected", "disconnected", []string{
-			fmt.Sprintf("robot %s publishes CONNECTION_BROKEN, then no state, and drops every order and instant action until cleared", f.Target),
-			fmt.Sprintf("robot %s publishes ONLINE and its state again and accepts orders again", f.Target)})
-	case FaultRobotBattery:
-		r, err := e.robot(f.Target)
-		if err != nil {
-			return ch, err
-		}
-		batteryChange(&ch, r.Snapshot().StateOfCharge, on)
+	case FaultRobotBlocked, FaultRobotFieldViolation, FaultRobotDisconnect, FaultRobotBattery:
+		return ch, e.previewRobotLocked(&ch, f, on)
 	case FaultAsrsUnit:
 		s, err := e.system(f.Target)
 		if err != nil {
@@ -207,6 +189,43 @@ func (e *Engine) previewLocked(f Fault) (FaultChange, error) {
 		return ch, fmt.Errorf("%w %q", ErrUnknownFaultKind, f.Kind)
 	}
 	return ch, nil
+}
+
+// previewRobotLocked describes the robot kinds: the fault's target must be a
+// robot of the world. The caller holds e.mu.
+func (e *Engine) previewRobotLocked(ch *FaultChange, f Fault, on bool) error {
+	switch f.Kind {
+	case FaultRobotBlocked:
+		if _, err := e.robot(f.Target); err != nil {
+			return err
+		}
+		onOff(ch, on, "not blocked", "blocked", []string{
+			fmt.Sprintf("robot %s stops and reports a CRITICAL ROBOT_BLOCKED error in its next VDA 5050 state", f.Target),
+			fmt.Sprintf("robot %s resumes its order and the ROBOT_BLOCKED error leaves its VDA 5050 state", f.Target)})
+	case FaultRobotFieldViolation:
+		if _, err := e.robot(f.Target); err != nil {
+			return err
+		}
+		onOff(ch, on, "no field violation", "field violation", []string{
+			fmt.Sprintf("robot %s stops where it is and reports safetyState.fieldViolation true, with no errors[] entry, in its next VDA 5050 state", f.Target),
+			fmt.Sprintf("robot %s resumes its order and reports safetyState.fieldViolation false in its next VDA 5050 state", f.Target)})
+	case FaultRobotDisconnect:
+		if _, err := e.robot(f.Target); err != nil {
+			return err
+		}
+		onOff(ch, e.disconnected[f.Target], "connected", "disconnected", []string{
+			fmt.Sprintf("robot %s publishes CONNECTION_BROKEN, then no state, and drops every order and instant action until cleared", f.Target),
+			fmt.Sprintf("robot %s publishes ONLINE and its state again and accepts orders again", f.Target)})
+	case FaultRobotBattery:
+		r, err := e.robot(f.Target)
+		if err != nil {
+			return err
+		}
+		batteryChange(ch, r.Snapshot().StateOfCharge, on)
+	default:
+		return fmt.Errorf("%w %q", ErrUnknownFaultKind, f.Kind)
+	}
+	return nil
 }
 
 // onOff fills a two-state fault: was is whether the fault is on now; the

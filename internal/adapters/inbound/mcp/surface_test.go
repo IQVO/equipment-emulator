@@ -91,7 +91,7 @@ func TestSurface_PromptListedAndGet(t *testing.T) {
 		t.Fatalf("messages = %d, want 1", len(res.Messages))
 	}
 	sop := res.Messages[0].Content.(*sdk.TextContent).Text
-	for _, needle := range []string{"get_robot", "inject_fault", "clear_fault", "dry_run", "reset_world", "confirm=true", `target = "R7"`, "ROBOT_BLOCKED", "ASRS_NO_READ"} {
+	for _, needle := range []string{"get_robot", "inject_fault", "clear_fault", "dry_run", "reset_world", "confirm=true", `target = "R7"`, "ROBOT_BLOCKED", "ROBOT_FIELD_VIOLATION", "ASRS_NO_READ"} {
 		if !strings.Contains(sop, needle) {
 			t.Errorf("SOP text does not mention %q", needle)
 		}

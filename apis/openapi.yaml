@@ -106,10 +106,13 @@ paths:
       operationId: injectFault
       summary: Switch a fault on or off
       description: |
-        Switches a fault on (`active` true) or off. `ROBOT_BLOCKED`, `ROBOT_BATTERY`
-        and `ROBOT_DISCONNECT` target a robot serial number; `ASRS_UNIT` (with
-        `aisle`) and `ASRS_NO_READ` (with `port`) target an AS/RS id. `value` is the
-        state of charge for `ROBOT_BATTERY`. `ASRS_NO_READ` applies only to an
+        Switches a fault on (`active` true) or off. `ROBOT_BLOCKED`, `ROBOT_BATTERY`,
+        `ROBOT_DISCONNECT` and `ROBOT_FIELD_VIOLATION` target a robot serial number;
+        `ASRS_UNIT` (with `aisle`) and `ASRS_NO_READ` (with `port`) target an AS/RS id.
+        `value` is the state of charge for `ROBOT_BATTERY`. `ROBOT_FIELD_VIOLATION` stands
+        for a person in the robot's protective field: the robot stops where it is and its
+        VDA 5050 state reports `safetyState.fieldViolation: true` with no `errors[]` entry
+        until the fault is cleared (ADR 0009). `ASRS_NO_READ` applies only to an
         OUTPUT port (only a RETRIEVE's arrival is read); naming an INPUT port is a
         409 `WRONG_PORT_KIND`, an unknown port a 409 `UNKNOWN_PORT`.
       tags: [Faults]
@@ -306,7 +309,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [ROBOT_BLOCKED, ROBOT_BATTERY, ROBOT_DISCONNECT, ASRS_UNIT, ASRS_NO_READ]
+          enum: [ROBOT_BLOCKED, ROBOT_BATTERY, ROBOT_DISCONNECT, ROBOT_FIELD_VIOLATION, ASRS_UNIT, ASRS_NO_READ]
         target: { type: string, description: Robot serial number or AS/RS id. }
         aisle: { type: integer, description: Aisle for ASRS_UNIT. }
         port: { type: string, description: Port id for ASRS_NO_READ. }
@@ -345,7 +348,7 @@ components:
           description: Opaque cursor of the next page; absent on the last page.
     Robot:
       type: object
-      required: [serialNumber, orderId, lastNodeId, x, y, driving, stateOfCharge, charging, errors]
+      required: [serialNumber, orderId, lastNodeId, x, y, driving, stateOfCharge, charging, fieldViolation, errors]
       properties:
         serialNumber: { type: string }
         orderId: { type: string }
@@ -355,6 +358,12 @@ components:
         driving: { type: boolean }
         stateOfCharge: { type: number }
         charging: { type: boolean }
+        fieldViolation:
+          type: boolean
+          description: >-
+            True while a ROBOT_FIELD_VIOLATION fault holds the robot (a person in its
+            protective field): the robot stands still. It is VDA 5050 safetyState.fieldViolation
+            and is never one of errors (ADR 0009).
         loadId: { type: string }
         errors:
           type: array

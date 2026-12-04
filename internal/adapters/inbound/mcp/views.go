@@ -26,20 +26,23 @@ type faultView struct {
 }
 
 type robotView struct {
-	SerialNumber  string           `json:"serialNumber"`
-	Manufacturer  string           `json:"manufacturer"`
-	Connected     bool             `json:"connected"`
-	OrderID       string           `json:"orderId"`
-	LastNodeID    string           `json:"lastNodeId"`
-	X             float64          `json:"x"`
-	Y             float64          `json:"y"`
-	MapID         string           `json:"mapId"`
-	Driving       bool             `json:"driving"`
-	StateOfCharge float64          `json:"stateOfCharge"`
-	Charging      bool             `json:"charging"`
-	LoadID        string           `json:"loadId,omitempty"`
-	Errors        []robotErrorView `json:"errors"`
-	Faults        []faultView      `json:"faults"`
+	SerialNumber  string  `json:"serialNumber"`
+	Manufacturer  string  `json:"manufacturer"`
+	Connected     bool    `json:"connected"`
+	OrderID       string  `json:"orderId"`
+	LastNodeID    string  `json:"lastNodeId"`
+	X             float64 `json:"x"`
+	Y             float64 `json:"y"`
+	MapID         string  `json:"mapId"`
+	Driving       bool    `json:"driving"`
+	StateOfCharge float64 `json:"stateOfCharge"`
+	Charging      bool    `json:"charging"`
+	LoadID        string  `json:"loadId,omitempty"`
+	// FieldViolation is VDA 5050 safetyState.fieldViolation: true while a ROBOT_FIELD_VIOLATION fault
+	// holds the robot. It is never an errors[] entry (ADR 0009).
+	FieldViolation bool             `json:"fieldViolation"`
+	Errors         []robotErrorView `json:"errors"`
+	Faults         []faultView      `json:"faults"`
 }
 
 type unitView struct {
@@ -115,8 +118,9 @@ func toRobotView(s robot.State, connected bool, faults []engine.Fault) robotView
 		SerialNumber: s.SerialNumber, Manufacturer: s.Manufacturer, Connected: connected,
 		OrderID: s.OrderID, LastNodeID: s.LastNodeID, X: s.Position.X, Y: s.Position.Y, MapID: s.Position.MapID,
 		Driving: s.Driving, StateOfCharge: s.StateOfCharge, Charging: s.Charging, LoadID: s.LoadID,
-		Errors: []robotErrorView{},
-		Faults: toFaultViews(faults, func(f engine.Fault) bool { return f.Target == s.SerialNumber && isRobotFault(f.Kind) }),
+		FieldViolation: s.FieldViolation,
+		Errors:         []robotErrorView{},
+		Faults:         toFaultViews(faults, func(f engine.Fault) bool { return f.Target == s.SerialNumber && isRobotFault(f.Kind) }),
 	}
 	for _, e := range s.Errors {
 		v.Errors = append(v.Errors, robotErrorView{Type: e.Type, Level: string(e.Level), Description: e.Description})
@@ -125,7 +129,7 @@ func toRobotView(s robot.State, connected bool, faults []engine.Fault) robotView
 }
 
 func isRobotFault(k engine.FaultKind) bool {
-	return k == engine.FaultRobotBlocked || k == engine.FaultRobotBattery || k == engine.FaultRobotDisconnect
+	return k == engine.FaultRobotBlocked || k == engine.FaultRobotBattery || k == engine.FaultRobotDisconnect || k == engine.FaultRobotFieldViolation
 }
 
 func toAsrsView(v asrs.View, faults []engine.Fault, causes []engine.Cause) asrsView {

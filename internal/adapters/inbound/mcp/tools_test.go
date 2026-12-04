@@ -3,6 +3,7 @@ package mcp_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -48,6 +49,44 @@ func TestGetRobotAndUnknownRobot(t *testing.T) {
 		t.Fatalf("robot = %+v", r)
 	}
 	failWith(t, h.session, "get_robot", map[string]any{"serialNumber": "R9"}, "robot-not-found")
+}
+
+// A field violation (ADR 0009) shows in the robot read model as its own field,
+// never as an error: a diagnosis that reads errors alone must miss it.
+func TestAFieldViolationShowsInTheRobotReadModelWithoutAnError(t *testing.T) {
+	h := newHarness(t)
+	if r := h.ok(t, "get_robot", map[string]any{"serialNumber": "R1"}); r["fieldViolation"] != false {
+		t.Fatalf("a healthy robot reports a field violation: %+v", r)
+	}
+	dry := h.ok(t, "inject_fault", map[string]any{"kind": "ROBOT_FIELD_VIOLATION", "target": "R1", "dry_run": true})
+	if dry["before"] != "no field violation" || dry["after"] != "field violation" {
+		t.Fatalf("dry run = %+v", dry)
+	}
+	h.ok(t, "inject_fault", map[string]any{"kind": "ROBOT_FIELD_VIOLATION", "target": "R1"})
+	reads := map[string]map[string]any{
+		"get_robot":   h.ok(t, "get_robot", map[string]any{"serialNumber": "R1"}),
+		"list_robots": items(t, h.ok(t, "list_robots", nil))[0],
+	}
+	for name, r := range reads {
+		if r["fieldViolation"] != true || len(r["errors"].([]any)) != 0 || len(r["faults"].([]any)) != 1 ||
+			r["faults"].([]any)[0].(map[string]any)["kind"] != "ROBOT_FIELD_VIOLATION" {
+			t.Fatalf("%s = %+v, want fieldViolation true, no error and the fault listed", name, r)
+		}
+	}
+	if a := h.ok(t, "get_asrs", map[string]any{"asrsId": "ASRS1"}); len(a["faults"].([]any)) != 0 {
+		t.Fatalf("a robot fault shows on the AS/RS: %+v", a["faults"])
+	}
+	causes := maps(t, h.ok(t, "explain_robot", map[string]any{"serialNumber": "R1"})["causes"])
+	if len(causes) != 1 || !reflect.DeepEqual(causes[0]["explains"], []any{"fieldViolation", "driving"}) {
+		t.Fatalf("explains = %+v", causes)
+	}
+	done := h.ok(t, "clear_fault", map[string]any{"kind": "ROBOT_FIELD_VIOLATION", "target": "R1"})
+	if done["after"] != "no field violation" {
+		t.Fatalf("clear = %+v", done)
+	}
+	if r := h.ok(t, "get_robot", map[string]any{"serialNumber": "R1"}); r["fieldViolation"] != false || len(r["faults"].([]any)) != 0 {
+		t.Fatalf("after the clear = %+v", r)
+	}
 }
 
 func TestGetAsrsAndUnknownAsrs(t *testing.T) {
@@ -155,6 +194,7 @@ func TestInjectAndClearRejectBadInput(t *testing.T) {
 		{"unknown robot", "inject_fault", map[string]any{"kind": "ROBOT_BLOCKED", "target": "R9"}, "robot-not-found"},
 		{"unknown robot dry", "inject_fault", map[string]any{"kind": "ROBOT_BLOCKED", "target": "R9", "dry_run": true}, "robot-not-found"},
 		{"unknown robot clear", "clear_fault", map[string]any{"kind": "ROBOT_BLOCKED", "target": "R9"}, "robot-not-found"},
+		{"field violation unknown robot", "inject_fault", map[string]any{"kind": "ROBOT_FIELD_VIOLATION", "target": "R9"}, "robot-not-found"},
 		{"unknown asrs", "inject_fault", map[string]any{"kind": "ASRS_UNIT", "target": "NOPE", "aisle": 1}, "asrs-not-found"},
 		{"bad aisle", "inject_fault", map[string]any{"kind": "ASRS_UNIT", "target": "ASRS1", "aisle": 9}, "invalid-position"},
 		{"unit without aisle", "inject_fault", map[string]any{"kind": "ASRS_UNIT", "target": "ASRS1"}, "bad-request"},

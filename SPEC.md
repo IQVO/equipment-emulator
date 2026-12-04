@@ -67,6 +67,8 @@ The robot drives the released base node by node at its configured speed (capped 
 time for the configured action duration, drains its battery per metre and charges per second.
 Rejections are reported as `WARNING` errors in the next `state` (there is no reply topic). The
 emulator adds three `errorType` values: `LOAD_NOT_AVAILABLE`, `ROBOT_BLOCKED`, `BATTERY_EMPTY`.
+A `ROBOT_FIELD_VIOLATION` fault (a person in the protective field) adds none: the robot stops where it is and
+its `state` reports `safetyState.fieldViolation: true` until the fault is cleared (ADR 0009).
 
 ### Partial: what the VDA 5050 subset leaves out
 
@@ -76,8 +78,8 @@ emulator adds three `errorType` values: `LOAD_NOT_AVAILABLE`, `ROBOT_BLOCKED`, `
 - No trajectories, corridors or zones (`zoneSet`), no `visualization` topic, no `responses`, no
   map download.
 - `blockingType` is accepted but ignored (actions run sequentially); `paused` is always `false`;
-  `HIBERNATING` is never published; `operatingMode` is always `AUTOMATIC`; `safetyState` never
-  reports an emergency stop or field violation.
+  `HIBERNATING` is never published; `operatingMode` is always `AUTOMATIC`; `safetyState.activeEmergencyStop`
+  is always `NONE` and `safetyState.fieldViolation` is `true` only under a `ROBOT_FIELD_VIOLATION` fault (ADR 0009).
 - The factsheet is a subset (`typeSpecification`, `physicalParameters`).
 - `errors` and `instantActionStates` keep only the 50 most recent entries.
 
@@ -116,9 +118,9 @@ Specified in `apis/openapi.yaml`; unauthenticated (fleet rule); every error is
 | --- | --- | --- |
 | `GET /healthz` | `healthz` | Liveness |
 | `GET /readyz` | `readyz` | 503 until the MQTT broker is connected |
-| `GET /robots` | `listRobots` | One keyset page (`limit`, `cursor`; `{items, nextCursor}`) of every robot's order, last node, pose, battery, load and active error types |
+| `GET /robots` | `listRobots` | One keyset page (`limit`, `cursor`; `{items, nextCursor}`) of every robot's order, last node, pose, battery, load, field-violation flag and active error types |
 | `GET /asrs/{asrsId}` | `getAsrs` | Rack slots, port contents and unit states of one AS/RS |
-| `POST /faults` | `injectFault` | Set or clear a fault: `ROBOT_BLOCKED`, `ROBOT_BATTERY` (set state of charge), `ROBOT_DISCONNECT`, `ASRS_UNIT` (hold an aisle unit), `ASRS_NO_READ` (output port) |
+| `POST /faults` | `injectFault` | Set or clear a fault: `ROBOT_BLOCKED`, `ROBOT_FIELD_VIOLATION` (protective field: the robot stops and reports `safetyState.fieldViolation`, no error), `ROBOT_BATTERY` (set state of charge), `ROBOT_DISCONNECT`, `ASRS_UNIT` (hold an aisle unit), `ASRS_NO_READ` (output port) |
 | `POST /asrs/{asrsId}/seeds` | `seedContainer` | Put a container into a rack position (initial stock) |
 | `POST /asrs/{asrsId}/ports/{portId}/container` | `placeContainerAtPort` | Put a container on an input port, as if a robot dropped it |
 

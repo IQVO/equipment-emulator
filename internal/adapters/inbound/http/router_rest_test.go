@@ -195,6 +195,28 @@ func TestRobotsPageByKeysetCursor(t *testing.T) {
 	}
 }
 
+// violatedAdmin serves one robot held by a protective-field violation (ADR 0009) and a healthy one.
+type violatedAdmin struct{ fakeAdmin }
+
+func (a *violatedAdmin) Robots() []robot.State {
+	return []robot.State{{SerialNumber: "R1", FieldViolation: true}, {SerialNumber: "R2"}}
+}
+
+func TestRobotsCarryTheFieldViolationAndNeverAnErrorForIt(t *testing.T) {
+	_, body := listRobots(t, router(&violatedAdmin{}), "")
+	items, _ := body["items"].([]any)
+	if len(items) != 2 {
+		t.Fatalf("robots = %v", body)
+	}
+	r1, r2 := items[0].(map[string]any), items[1].(map[string]any)
+	if r1["fieldViolation"] != true || len(r1["errors"].([]any)) != 0 {
+		t.Fatalf("a field-violated robot = %v, want fieldViolation true and errors []", r1)
+	}
+	if _, has := r2["fieldViolation"]; !has || r2["fieldViolation"] != false {
+		t.Fatalf("a healthy robot = %v, want fieldViolation false, always present", r2)
+	}
+}
+
 func TestRobotsRefuseBadPagingParameters(t *testing.T) {
 	h := router(&worldAdmin{serials: []string{"R1"}})
 	for query, slug := range map[string]string{

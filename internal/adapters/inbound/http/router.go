@@ -39,16 +39,19 @@ type positionJSON struct {
 }
 
 type robotJSON struct {
-	SerialNumber  string   `json:"serialNumber"`
-	OrderID       string   `json:"orderId"`
-	LastNodeID    string   `json:"lastNodeId"`
-	X             float64  `json:"x"`
-	Y             float64  `json:"y"`
-	Driving       bool     `json:"driving"`
-	StateOfCharge float64  `json:"stateOfCharge"`
-	Charging      bool     `json:"charging"`
-	LoadID        string   `json:"loadId,omitempty"`
-	Errors        []string `json:"errors"`
+	SerialNumber  string  `json:"serialNumber"`
+	OrderID       string  `json:"orderId"`
+	LastNodeID    string  `json:"lastNodeId"`
+	X             float64 `json:"x"`
+	Y             float64 `json:"y"`
+	Driving       bool    `json:"driving"`
+	StateOfCharge float64 `json:"stateOfCharge"`
+	Charging      bool    `json:"charging"`
+	LoadID        string  `json:"loadId,omitempty"`
+	// FieldViolation is VDA 5050 safetyState.fieldViolation: true while a ROBOT_FIELD_VIOLATION fault
+	// holds the robot; it is never one of Errors (ADR 0009).
+	FieldViolation bool     `json:"fieldViolation"`
+	Errors         []string `json:"errors"`
 }
 
 type unitJSON struct {
@@ -99,7 +102,7 @@ type handlers struct{ a Admin }
 
 func toRobotJSON(s robot.State) robotJSON {
 	rj := robotJSON{SerialNumber: s.SerialNumber, OrderID: s.OrderID, LastNodeID: s.LastNodeID, X: s.Position.X, Y: s.Position.Y,
-		Driving: s.Driving, StateOfCharge: s.StateOfCharge, Charging: s.Charging, LoadID: s.LoadID, Errors: []string{}}
+		Driving: s.Driving, StateOfCharge: s.StateOfCharge, Charging: s.Charging, LoadID: s.LoadID, FieldViolation: s.FieldViolation, Errors: []string{}}
 	for _, e := range s.Errors {
 		rj.Errors = append(rj.Errors, e.Type)
 	}

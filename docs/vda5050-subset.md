@@ -79,6 +79,19 @@ in `actionStates` and `instantActionStates` (`WAITING`, `RUNNING`, `FINISHED`,
 | `ROBOT_BLOCKED` | `CRITICAL` | an obstacle was injected through the admin API; the robot stops until it is cleared |
 | `BATTERY_EMPTY` | `FATAL` | the state of charge reached 0 |
 
+## Safety state
+
+`safetyState` has two fields and the emulator fills both (`apis/asyncapi.yaml`, `State`):
+
+- `activeEmergencyStop` is always `NONE`: there is no emergency stop to simulate.
+- `fieldViolation` is `true` only while a `ROBOT_FIELD_VIOLATION` fault is on (ADR 0009): a person in the robot's
+  protective field. The robot stops where it is, keeps its order and position, and reports **no `errors[]`
+  entry**: VDA 5050 reserves this field for a protective-field violation (a fleet-control zone breach would be
+  the error `BLOCKED_ZONE_VIOLATION`, which the emulator does not have). Clearing the fault reports `false` again
+  and the order resumes from the mid-edge position. Read it from `safetyState`, not from `errors`.
+
+None of this is a safety function. A person is protected by the robot's own safety-rated scanner and stop circuit.
+
 ## Not implemented
 
 - Edge actions: an order with one is not supported; the whole order is dropped, logged, not reported in state
@@ -89,5 +102,5 @@ in `actionStates` and `instantActionStates` (`WAITING`, `RUNNING`, `FINISHED`,
 - `paused` is always `false`: there is no pause
 - `HIBERNATING` is never published
 - The factsheet is a subset: only `typeSpecification` and `physicalParameters`
-- `operatingMode` is always `AUTOMATIC`, `safetyState` always reports no
-  emergency stop and no field violation
+- `operatingMode` is always `AUTOMATIC`; `safetyState.activeEmergencyStop` is always `NONE`
+  (only `safetyState.fieldViolation` moves, see *Safety state* above)

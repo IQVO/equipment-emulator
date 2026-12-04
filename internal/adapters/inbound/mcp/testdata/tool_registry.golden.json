@@ -9,7 +9,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "L3, changes the simulated world on human approval: switch a fault off (a disconnected robot publishes ONLINE and its state again, a held unit resumes). Pass dry_run=true first for exactly what would change. Clearing a clear fault changes nothing. Clearing ROBOT_BATTERY drops the fault record only: the state of charge stays where it is.",
+    "description": "L3, changes the simulated world on human approval: switch a fault off (a blocked or field-violated robot resumes its order, a disconnected robot publishes ONLINE and its state again, a held unit resumes). Pass dry_run=true first for exactly what would change. Clearing a clear fault changes nothing. Clearing ROBOT_BATTERY drops the fault record only: the state of charge stays where it is.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -22,7 +22,7 @@
           "type": "boolean"
         },
         "kind": {
-          "description": "the fault kind to clear: ROBOT_BLOCKED, ROBOT_BATTERY, ROBOT_DISCONNECT, ASRS_UNIT or ASRS_NO_READ",
+          "description": "the fault kind to clear: ROBOT_BLOCKED, ROBOT_BATTERY, ROBOT_DISCONNECT, ROBOT_FIELD_VIOLATION, ASRS_UNIT or ASRS_NO_READ",
           "type": "string"
         },
         "port": {
@@ -636,6 +636,9 @@
             "array"
           ]
         },
+        "fieldViolation": {
+          "type": "boolean"
+        },
         "lastNodeId": {
           "type": "string"
         },
@@ -676,6 +679,7 @@
         "driving",
         "stateOfCharge",
         "charging",
+        "fieldViolation",
         "errors",
         "faults"
       ],
@@ -1207,7 +1211,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "L3, changes the simulated world on human approval: switch a fault on (ROBOT_BLOCKED stops a robot with a CRITICAL error, ROBOT_BATTERY forces the state of charge, ROBOT_DISCONNECT silences a robot and drops its commands, ASRS_UNIT holds an aisle unit, ASRS_NO_READ makes an output port report arrivals without a container id). Pass dry_run=true first: it returns exactly what would change (before, after, effects) and changes nothing. Repeating a call converges. An unknown kind fails with unknown-fault-kind, an unknown robot or AS/RS with robot-not-found or asrs-not-found.",
+    "description": "L3, changes the simulated world on human approval: switch a fault on (ROBOT_BLOCKED stops a robot with a CRITICAL error, ROBOT_FIELD_VIOLATION stops a robot in its protective field and reports safetyState.fieldViolation with no error, ROBOT_BATTERY forces the state of charge, ROBOT_DISCONNECT silences a robot and drops its commands, ASRS_UNIT holds an aisle unit, ASRS_NO_READ makes an output port report arrivals without a container id). Pass dry_run=true first: it returns exactly what would change (before, after, effects) and changes nothing. Repeating a call converges. An unknown kind fails with unknown-fault-kind, an unknown robot or AS/RS with robot-not-found or asrs-not-found.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -1220,7 +1224,7 @@
           "type": "boolean"
         },
         "kind": {
-          "description": "the fault kind: ROBOT_BLOCKED, ROBOT_BATTERY, ROBOT_DISCONNECT, ASRS_UNIT or ASRS_NO_READ; anything else is refused",
+          "description": "the fault kind: ROBOT_BLOCKED, ROBOT_BATTERY, ROBOT_DISCONNECT, ROBOT_FIELD_VIOLATION, ASRS_UNIT or ASRS_NO_READ; anything else is refused",
           "type": "string"
         },
         "port": {
@@ -1386,7 +1390,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "List every simulated robot, sorted by serial number: manufacturer, whether it is connected (false while a ROBOT_DISCONNECT fault holds it off the broker), its order, last node, position, battery, load, the errors it reports in its VDA 5050 state and the faults injected on it. Read-only, the same data as the admin API's GET /robots.",
+    "description": "List every simulated robot, sorted by serial number: manufacturer, whether it is connected (false while a ROBOT_DISCONNECT fault holds it off the broker), its order, last node, position, battery, load, whether its protective field is violated (fieldViolation, true while a ROBOT_FIELD_VIOLATION fault holds it; never an error), the errors it reports in its VDA 5050 state and the faults injected on it. Read-only, the same data as the admin API's GET /robots.",
     "inputSchema": {
       "additionalProperties": false,
       "type": "object"
@@ -1467,6 +1471,9 @@
                   "array"
                 ]
               },
+              "fieldViolation": {
+                "type": "boolean"
+              },
               "lastNodeId": {
                 "type": "string"
               },
@@ -1507,6 +1514,7 @@
               "driving",
               "stateOfCharge",
               "charging",
+              "fieldViolation",
               "errors",
               "faults"
             ],

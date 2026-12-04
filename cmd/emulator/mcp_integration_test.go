@@ -45,6 +45,11 @@ type vdaState struct {
 		ErrorType  string `json:"errorType"`
 		ErrorLevel string `json:"errorLevel"`
 	} `json:"errors"`
+	Driving     bool `json:"driving"`
+	SafetyState struct {
+		ActiveEmergencyStop string `json:"activeEmergencyStop"`
+		FieldViolation      bool   `json:"fieldViolation"`
+	} `json:"safetyState"`
 }
 
 func (s vdaState) has(errorType string) bool {
@@ -212,6 +217,109 @@ func TestInjectAndClearRobotFaultOverMCPShowsInVDA5050State(t *testing.T) {
 	}
 	if robot := call("get_robot", map[string]any{"serialNumber": "R1"}); robot["connected"] != true || len(robot["errors"].([]any)) != 0 {
 		t.Fatalf("get_robot after recovery = %+v", robot)
+	}
+}
+
+// TestAFieldViolationOverMCPShowsInVDA5050SafetyState is the proof amr-fleet-control
+// needs (ADR 0009): a ROBOT_FIELD_VIOLATION fault injected over MCP reaches the
+// broker as safetyState.fieldViolation true with NO errors[] entry and no emergency
+// stop, and clearing it reports false again. Wired as cmd/emulator wires it.
+func TestAFieldViolationOverMCPShowsInVDA5050SafetyState(t *testing.T) {
+	url := startBroker(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	w := engine.World{Robots: []engine.RobotSpec{{Manufacturer: "EMU", SerialNumber: "R1", MapID: "S1", Speed: 1, ActionSeconds: 0.1}}}
+	clock, robots, systems, nodes, err := w.Build(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.Default()
+	px := &proxy{}
+	rg, err := mqtt.NewRobotGateway(url, []mqtt.RobotIdentity{{Manufacturer: "EMU", SerialNumber: "R1"}}, px, clock.Now, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rg.Close()
+	eng := engine.New(clock, robots, systems, nodes, rg, mqtt.AsrsRouter{})
+	eng.Configure(w, 1)
+	px.set(eng)
+
+	got := &states{}
+	wcs, err := mqtt.Connect(url, "test-wcs-field", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for topic, handle := range map[string]pahomqtt.MessageHandler{
+		"vda5050/v3/EMU/R1/state": func(_ pahomqtt.Client, m pahomqtt.Message) {
+			var st vdaState
+			if json.Unmarshal(m.Payload(), &st) == nil {
+				got.mu.Lock()
+				got.state = append(got.state, st)
+				got.mu.Unlock()
+			}
+		},
+	} {
+		if tok := wcs.Subscribe(topic, 1, handle); !tok.WaitTimeout(10*time.Second) || tok.Error() != nil {
+			t.Fatalf("subscribe %s: %v", topic, tok.Error())
+		}
+	}
+	if err := rg.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := eng.Announce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		for ctx.Err() == nil {
+			_ = eng.Step(ctx, 100*time.Millisecond)
+			time.Sleep(50 * time.Millisecond)
+		}
+	}()
+	srv := httptest.NewServer(newMCPServer(":0", eng, log, "equipment-emulator").Handler)
+	defer srv.Close()
+	client := sdk.NewClient(&sdk.Implementation{Name: "agent", Version: "0"}, nil)
+	session, err := client.Connect(ctx, &sdk.StreamableClientTransport{Endpoint: srv.URL + "/mcp"}, nil)
+	if err != nil {
+		t.Fatalf("connect MCP: %v", err)
+	}
+	defer session.Close()
+	call := func(name string, args map[string]any) map[string]any {
+		t.Helper()
+		res, err := session.CallTool(ctx, &sdk.CallToolParams{Name: name, Arguments: args})
+		if err != nil || res.IsError {
+			t.Fatalf("%s %v: err %v, result %+v", name, args, err, res)
+		}
+		sc, _ := res.StructuredContent.(map[string]any)
+		return plainJSON(sc)
+	}
+
+	// baseline: the announced state has no error and no field violation
+	got.waitFor(t, "the announced state", func(s vdaState) bool { return !s.SafetyState.FieldViolation })
+
+	done := call("inject_fault", map[string]any{"kind": "ROBOT_FIELD_VIOLATION", "target": "R1"})
+	if done["applied"] != true {
+		t.Fatalf("inject = %+v", done)
+	}
+	got.waitFor(t, "fieldViolation true in the VDA 5050 state", func(s vdaState) bool { return s.SafetyState.FieldViolation })
+	st, _ := got.latest()
+	if len(st.Errors) != 0 || st.SafetyState.ActiveEmergencyStop != "NONE" || st.Driving {
+		t.Fatalf("the violated state = %+v, want safetyState {NONE, true}, errors [], not driving", st)
+	}
+	if robot := call("get_robot", map[string]any{"serialNumber": "R1"}); robot["fieldViolation"] != true || len(robot["errors"].([]any)) != 0 {
+		t.Fatalf("get_robot while violated = %+v", robot)
+	}
+
+	cleared := call("clear_fault", map[string]any{"kind": "ROBOT_FIELD_VIOLATION", "target": "R1"})
+	if cleared["applied"] != true {
+		t.Fatalf("clear = %+v", cleared)
+	}
+	got.waitFor(t, "fieldViolation false in the VDA 5050 state", func(s vdaState) bool { return !s.SafetyState.FieldViolation })
+	if st, _ := got.latest(); len(st.Errors) != 0 || st.SafetyState.ActiveEmergencyStop != "NONE" {
+		t.Fatalf("the recovered state = %+v", st)
+	}
+	if faults := call("list_faults", nil)["items"].([]any); len(faults) != 0 {
+		t.Fatalf("list_faults after clear = %+v", faults)
 	}
 }
 

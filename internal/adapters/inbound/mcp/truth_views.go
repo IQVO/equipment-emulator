@@ -41,6 +41,8 @@ func explains(f engine.Fault) []string {
 	switch f.Kind {
 	case engine.FaultRobotBlocked:
 		return []string{"errors[ROBOT_BLOCKED]", "driving"}
+	case engine.FaultRobotFieldViolation:
+		return []string{"fieldViolation", "driving"} // no errors[] entry by design (ADR 0009)
 	case engine.FaultRobotBattery:
 		if f.Value <= 0 {
 			return []string{"stateOfCharge", "errors[BATTERY_EMPTY]"}

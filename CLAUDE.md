@@ -53,8 +53,9 @@ make harness-test # unit-test the agent hooks
   byte-identical in every repo; add a row in warehouse-harness-template first).
   `.claude/memory/MEMORY.md`: this repo's own durable heuristics.
 - `docs/before-first-release.md`: packaging checklist to finish before the first develop -> main release.
-- `docs/adr/`: ADRs 0001-0008 (role and boundaries, VDA 5050 subset, telegram protocol v1, simulated
-  time / faults / admin API, REST guideline, MCP surface, named fault scenarios and ground truth); index `docs/adr/index.md`.
+- `docs/adr/`: ADRs 0001-0009 (role and boundaries, VDA 5050 subset, telegram protocol v1, simulated
+  time / faults / admin API, REST guideline, MCP surface, named fault scenarios and ground truth, the
+  `ROBOT_FIELD_VIOLATION` fault kind reported in `safetyState`); index `docs/adr/index.md`.
 - `docs/docs/`: the Docusaurus site (build: `cd docs && npm ci && npm run build`). After an
   `apis/openapi.yaml` change run `npm run gen-api-docs equipment-emulator` and commit
   `docs/docs/api-reference/rest` (CI `docs-api-drift`). `docs/vda5050-subset.md`,

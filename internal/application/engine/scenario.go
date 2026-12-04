@@ -178,7 +178,7 @@ func (w World) compileStep(n int, s ScenarioStepSpec, last float64) (ScenarioSte
 // every parameter the kind does not take.
 func (w World) checkStepFault(s ScenarioStepSpec, f Fault) error {
 	switch f.Kind {
-	case FaultRobotBlocked, FaultRobotDisconnect, FaultRobotBattery:
+	case FaultRobotBlocked, FaultRobotDisconnect, FaultRobotBattery, FaultRobotFieldViolation:
 		if !w.hasRobot(s.Target) {
 			return fmt.Errorf("target %q is not a robot of the world (faultKind %s)", s.Target, f.Kind)
 		}
@@ -187,7 +187,7 @@ func (w World) checkStepFault(s ScenarioStepSpec, f Fault) error {
 			return fmt.Errorf("target %q is not an AS/RS of the world (faultKind %s)", s.Target, f.Kind)
 		}
 	default:
-		return fmt.Errorf("faultKind %q is not one of ROBOT_BLOCKED, ROBOT_BATTERY, ROBOT_DISCONNECT, ASRS_UNIT, ASRS_NO_READ", s.FaultKind)
+		return fmt.Errorf("faultKind %q is not one of ROBOT_BLOCKED, ROBOT_BATTERY, ROBOT_DISCONNECT, ROBOT_FIELD_VIOLATION, ASRS_UNIT, ASRS_NO_READ", s.FaultKind)
 	}
 	return w.checkStepParams(s, f)
 }

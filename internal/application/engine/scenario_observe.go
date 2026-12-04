@@ -58,6 +58,9 @@ func (e *Engine) observeTransitions(run *scenarioRun, now time.Time) {
 	}
 }
 
+// labelFieldViolation is robotLabel of a robot whose protective field is violated.
+const labelFieldViolation = "SAFETY:FIELD_VIOLATION"
+
 // labelsLocked names the state every robot and AS/RS unit is in, keyed
 // "<subject>|<id>".
 func (e *Engine) labelsLocked() map[string]string {
@@ -74,8 +77,11 @@ func (e *Engine) labelsLocked() map[string]string {
 }
 
 // robotLabel is the one word for what a robot is doing: cut off from the broker,
-// reporting an error (which ones), charging, driving, standing with work still
-// released, or idle.
+// reporting an error (which ones), held by a protective-field violation, charging,
+// driving, standing with work still released, or idle. The violation is named
+// after the VDA 5050 object that carries it (safetyState.fieldViolation): it is
+// not an error, so it never goes under ERROR:, and a robot that also reports an
+// error keeps that label (ADR 0009).
 func robotLabel(s robot.State, disconnected bool) string {
 	switch {
 	case disconnected:
@@ -91,6 +97,8 @@ func robotLabel(s robot.State, disconnected bool) string {
 		}
 		sort.Strings(names)
 		return "ERROR:" + strings.Join(names, ",")
+	case s.FieldViolation:
+		return labelFieldViolation
 	case s.Charging:
 		return "CHARGING"
 	case s.Driving:
@@ -129,12 +137,13 @@ func (e *Engine) observeTrack(run *scenarioRun, t *faultTrack, now time.Time, ev
 
 // recovered says whether the world is back to normal after the fault: what the
 // kind disturbs reads normal again and, where the emulator itself ends the fault,
-// it was cleared. A blocked robot that was driving must be driving again (or have
-// nothing released left to do); a battery fault ends only when the system under
-// test recharges the robot, whether or not the scenario cleared the record.
+// it was cleared. A blocked or field-violated robot that was driving must be
+// driving again (or have nothing released left to do); a battery fault ends only
+// when the system under test recharges the robot, whether or not the scenario
+// cleared the record.
 func (e *Engine) recovered(t *faultTrack, normal bool) bool {
 	switch t.Fault.Kind {
-	case FaultRobotBlocked:
+	case FaultRobotBlocked, FaultRobotFieldViolation:
 		s := e.robots[t.Fault.Target].Snapshot()
 		return t.Cleared && normal && (!t.hadWork || s.Driving || !hasReleasedWork(s))
 	case FaultRobotBattery:
@@ -152,6 +161,9 @@ func (e *Engine) faultReading(f Fault, events map[string][]asrs.Event) (shows, n
 	case FaultRobotBlocked:
 		blocked := hasError(e.robots[f.Target].Snapshot(), robot.ErrRobotBlocked)
 		return blocked, !blocked
+	case FaultRobotFieldViolation:
+		violated := e.robots[f.Target].Snapshot().FieldViolation
+		return violated, !violated
 	case FaultRobotDisconnect:
 		d := e.disconnected[f.Target]
 		return d, !d
