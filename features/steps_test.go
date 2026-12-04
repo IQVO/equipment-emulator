@@ -66,6 +66,10 @@ func (w *world) blocked(serial string, on bool) error {
 	return w.eng.InjectFault(w.ctx, engine.Fault{Kind: engine.FaultRobotBlocked, Target: serial, Active: on})
 }
 
+func (w *world) fieldViolation(serial string, on bool) error {
+	return w.eng.InjectFault(w.ctx, engine.Fault{Kind: engine.FaultRobotFieldViolation, Target: serial, Active: on})
+}
+
 func (w *world) secondsPass(n int) error {
 	if err := w.build(); err != nil {
 		return err
@@ -107,6 +111,18 @@ func (w *world) robotError(serial, typ string) error {
 		}
 	}
 	return fmt.Errorf("errors = %+v", s.Errors)
+}
+
+// fieldViolationReported is the ADR 0009 contract: the flag is the only thing the robot reports.
+func (w *world) fieldViolationReported(serial string, want bool) error {
+	s, err := w.robotState(serial)
+	if err != nil {
+		return err
+	}
+	if s.FieldViolation != want || (want && len(s.Errors) != 0) {
+		return fmt.Errorf("robot %s: fieldViolation %v (want %v), errors %+v", serial, s.FieldViolation, want, s.Errors)
+	}
+	return nil
 }
 
 func (w *world) anAsrs(id, container string, level, slot int) error {
@@ -237,6 +253,10 @@ func initScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^an order "([^"]*)" from x (\d+) to x (\d+)$`, w.anOrder)
 	sc.Step(`^robot "([^"]*)" is blocked$`, func(s string) error { return w.blocked(s, true) })
 	sc.Step(`^robot "([^"]*)" is unblocked$`, func(s string) error { return w.blocked(s, false) })
+	sc.Step(`^robot "([^"]*)" is violating its protective field$`, func(s string) error { return w.fieldViolation(s, true) })
+	sc.Step(`^robot "([^"]*)" leaves the protective field$`, func(s string) error { return w.fieldViolation(s, false) })
+	sc.Step(`^robot "([^"]*)" reports a field violation and no error$`, func(s string) error { return w.fieldViolationReported(s, true) })
+	sc.Step(`^robot "([^"]*)" reports no field violation$`, func(s string) error { return w.fieldViolationReported(s, false) })
 	sc.Step(`^(\d+) seconds pass$`, w.secondsPass)
 	sc.Step(`^robot "([^"]*)" is at x (\d+)$`, w.robotAt)
 	sc.Step(`^robot "([^"]*)" reports error "([^"]*)"$`, w.robotError)

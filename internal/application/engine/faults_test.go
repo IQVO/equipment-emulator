@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,17 +40,18 @@ func TestInjectFaultIsRecordedAndClearedFromTheActiveList(t *testing.T) {
 		{Kind: FaultAsrsNoRead, Target: "ASRS1", Port: "OUT1", Active: true},
 		{Kind: FaultRobotBattery, Target: "R1", Value: 7, Active: true},
 		{Kind: FaultRobotDisconnect, Target: "R1", Active: true},
+		{Kind: FaultRobotFieldViolation, Target: "R1", Active: true},
 	} {
 		if err := e.InjectFault(ctx, f); err != nil {
 			t.Fatalf("inject %+v: %v", f, err)
 		}
 	}
 	got := e.ActiveFaults()
-	if len(got) != 5 {
-		t.Fatalf("active faults = %+v, want 5", got)
+	if len(got) != 6 {
+		t.Fatalf("active faults = %+v, want 6", got)
 	}
 	// sorted by kind, then target, aisle, port: stable output for an agent
-	want := []FaultKind{FaultAsrsNoRead, FaultAsrsUnit, FaultRobotBattery, FaultRobotBlocked, FaultRobotDisconnect}
+	want := []FaultKind{FaultAsrsNoRead, FaultAsrsUnit, FaultRobotBattery, FaultRobotBlocked, FaultRobotDisconnect, FaultRobotFieldViolation}
 	for i, k := range want {
 		if got[i].Kind != k || !got[i].Active {
 			t.Fatalf("active[%d] = %+v, want kind %s", i, got[i], k)
@@ -62,8 +64,11 @@ func TestInjectFaultIsRecordedAndClearedFromTheActiveList(t *testing.T) {
 	if err := e.InjectFault(ctx, Fault{Kind: FaultRobotBlocked, Target: "R1"}); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(e.ActiveFaults()); n != 4 {
-		t.Fatalf("active faults after clear = %d, want 4", n)
+	if n := len(e.ActiveFaults()); n != 5 {
+		t.Fatalf("active faults after clear = %d, want 5", n)
+	}
+	if got[5].Kind != FaultRobotFieldViolation || got[5].Aisle != 0 || got[5].Port != "" || got[5].Value != 0 {
+		t.Fatalf("the field violation takes no parameter: %+v", got[5])
 	}
 }
 
@@ -110,6 +115,11 @@ func appliedCases() []appliedCase {
 		{"blocked", Fault{Kind: FaultRobotBlocked, Target: "R1", Active: true}, "not blocked", "blocked", func(t *testing.T, e *Engine) {
 			if es := e.Robots()[0].Errors; len(es) != 1 || es[0].Type != robot.ErrRobotBlocked {
 				t.Fatalf("robot errors = %+v", es)
+			}
+		}},
+		{"field violation", Fault{Kind: FaultRobotFieldViolation, Target: "R1", Active: true}, "no field violation", "field violation", func(t *testing.T, e *Engine) {
+			if s := e.Robots()[0]; !s.FieldViolation || len(s.Errors) != 0 {
+				t.Fatalf("robot = %+v, want the flag and no error", s)
 			}
 		}},
 		{"disconnect", Fault{Kind: FaultRobotDisconnect, Target: "R1", Active: true}, "connected", "disconnected", func(t *testing.T, e *Engine) {
@@ -202,6 +212,25 @@ func TestApplyFaultRepeatedIsAnUnchangedNoOp(t *testing.T) {
 	}
 }
 
+// The dry run names what the broker will see: the safety state, and no error.
+func TestApplyFaultFieldViolationPreviewNamesTheSafetyStateAndNoError(t *testing.T) {
+	e, _ := configured(t)
+	ctx := context.Background()
+	ch, err := e.ApplyFault(ctx, Fault{Kind: FaultRobotFieldViolation, Target: "R1", Active: true}, true)
+	if err != nil || len(ch.Effects) != 1 || !strings.Contains(ch.Effects[0], "robot R1 stops") ||
+		!strings.Contains(ch.Effects[0], "safetyState.fieldViolation true") || !strings.Contains(ch.Effects[0], "no errors[] entry") {
+		t.Fatalf("inject preview = %+v, %v", ch, err)
+	}
+	if _, err := e.ApplyFault(ctx, Fault{Kind: FaultRobotFieldViolation, Target: "R1", Active: true}, false); err != nil {
+		t.Fatal(err)
+	}
+	ch, err = e.ApplyFault(ctx, Fault{Kind: FaultRobotFieldViolation, Target: "R1"}, true)
+	if err != nil || len(ch.Effects) != 1 || !strings.Contains(ch.Effects[0], "robot R1 resumes its order") ||
+		!strings.Contains(ch.Effects[0], "safetyState.fieldViolation false") {
+		t.Fatalf("clear preview = %+v, %v", ch, err)
+	}
+}
+
 func TestApplyFaultClearBatteryDropsTheRecordAndKeepsTheCharge(t *testing.T) {
 	e, _ := configured(t)
 	ctx := context.Background()
@@ -240,6 +269,7 @@ func TestApplyFaultRejectsWhatInjectFaultRejects(t *testing.T) {
 		want error
 	}{
 		{"unknown robot", Fault{Kind: FaultRobotBlocked, Target: "R9", Active: true}, ErrUnknownRobot},
+		{"field violation unknown robot", Fault{Kind: FaultRobotFieldViolation, Target: "R9", Active: true}, ErrUnknownRobot},
 		{"unknown asrs", Fault{Kind: FaultAsrsUnit, Target: "NOPE", Aisle: 1, Active: true}, ErrUnknownAsrs},
 		{"unknown kind", Fault{Kind: "ROBOT_EXPLODES", Target: "R1", Active: true}, ErrUnknownFaultKind},
 		{"empty kind", Fault{Target: "R1", Active: true}, ErrUnknownFaultKind},

@@ -281,6 +281,58 @@ func TestARobotThatWasDrivingRecoversWhenItDrivesAgain(t *testing.T) {
 	}
 }
 
+// A protective-field violation is observed as its own state (not an error),
+// shows its effect the tick it is injected, and recovers when the robot drives again.
+func TestARunViolatesAProtectiveFieldAndRecoversWhenCleared(t *testing.T) {
+	e, _ := scenarioEngine(t, ScenarioSpec{Name: "field-violation", Steps: []ScenarioStepSpec{
+		{AtSimSeconds: f64(5), Kind: "inject_fault", FaultKind: "ROBOT_FIELD_VIOLATION", Target: "R1"},
+		{AtSimSeconds: f64(15), Kind: "clear_fault", FaultKind: "ROBOT_FIELD_VIOLATION", Target: "R1"},
+	}})
+	if err := e.HandleOrder(context.Background(), "R1", longOrder("o1", 100)); err != nil {
+		t.Fatal(err)
+	}
+	tick(t, e, 1, time.Second) // the robot is on its way when the run starts
+	id := startRun(t, e, "field-violation")
+	tick(t, e, 10, time.Second) // 11 s into the run: held at 5 m since the injection
+	if s := e.Robots()[0]; !s.FieldViolation || s.Driving || s.Position.X != 5 || len(s.Errors) != 0 {
+		t.Fatalf("violated robot = %+v", s)
+	}
+	tick(t, e, 10, time.Second)
+	r := result(t, e, id)
+	if r.Status != RunDone || !r.Verdict.Pass {
+		t.Fatalf("result = %+v", r)
+	}
+	var got []string
+	for _, tr := range r.Transitions {
+		got = append(got, tr.From+">"+tr.To)
+	}
+	if want := []string{"DRIVING>SAFETY:FIELD_VIOLATION", "SAFETY:FIELD_VIOLATION>DRIVING"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("transitions = %v, want %v", got, want)
+	}
+	eq(t, "elapsed", r.ElapsedSeconds, 15.0)
+	f := r.Faults[0]
+	eq(t, "fault kind", f.Fault.Kind, FaultRobotFieldViolation)
+	eq(t, "effect", [3]any{f.EffectRequired, f.EffectObserved, f.EffectObservedAtSeconds}, [3]any{true, true, 5.0})
+	eq(t, "recovered", [3]any{f.Cleared, f.Recovered, f.RecoveredAtSeconds}, [3]any{true, true, 15.0})
+	eq(t, "time to recovery", f.TimeToRecoverySeconds, 10.0)
+}
+
+// The violation has a label of its own (never ERROR:, which lists errors[]), and
+// a robot that also reports an error keeps that label (ADR 0009).
+func TestRobotLabelNamesAFieldViolationWithoutPretendingAnError(t *testing.T) {
+	violated := robot.State{FieldViolation: true}
+	if got := robotLabel(violated, false); got != "SAFETY:FIELD_VIOLATION" {
+		t.Fatalf("label = %s", got)
+	}
+	violated.Errors = []robot.Error{{Type: robot.ErrRobotBlocked, Level: robot.LevelCritical}}
+	if got := robotLabel(violated, false); got != "ERROR:ROBOT_BLOCKED" {
+		t.Fatalf("label of a blocked and violated robot = %s, want the error to keep precedence", got)
+	}
+	if got := robotLabel(robot.State{FieldViolation: true}, true); got != "DISCONNECTED" {
+		t.Fatalf("label = %s", got)
+	}
+}
+
 func TestOrdersReceivedAreCountedPerRobotWhileARunIsOpen(t *testing.T) {
 	e, _ := scenarioEngine(t, ScenarioSpec{Name: "drop-off", Steps: []ScenarioStepSpec{
 		{AtSimSeconds: f64(2), Kind: "inject_fault", FaultKind: "ROBOT_DISCONNECT", Target: "R1"},

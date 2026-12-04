@@ -52,7 +52,7 @@ type asrsInput struct {
 // injectFaultInput mirrors the admin API's POST /faults body, with the fields a
 // kind does not use left out and dry_run added.
 type injectFaultInput struct {
-	Kind   string   `json:"kind" jsonschema:"the fault kind: ROBOT_BLOCKED, ROBOT_BATTERY, ROBOT_DISCONNECT, ASRS_UNIT or ASRS_NO_READ; anything else is refused"`
+	Kind   string   `json:"kind" jsonschema:"the fault kind: ROBOT_BLOCKED, ROBOT_BATTERY, ROBOT_DISCONNECT, ROBOT_FIELD_VIOLATION, ASRS_UNIT or ASRS_NO_READ; anything else is refused"`
 	Target string   `json:"target" jsonschema:"the robot serial number (ROBOT_*) or the AS/RS id (ASRS_*)"`
 	Aisle  int      `json:"aisle,omitempty" jsonschema:"optional for most kinds, required for ASRS_UNIT: the 1-based aisle whose unit is held"`
 	Port   string   `json:"port,omitempty" jsonschema:"optional for most kinds, required for ASRS_NO_READ: the output port that reads no container id"`
@@ -61,7 +61,7 @@ type injectFaultInput struct {
 }
 
 type clearFaultInput struct {
-	Kind   string `json:"kind" jsonschema:"the fault kind to clear: ROBOT_BLOCKED, ROBOT_BATTERY, ROBOT_DISCONNECT, ASRS_UNIT or ASRS_NO_READ"`
+	Kind   string `json:"kind" jsonschema:"the fault kind to clear: ROBOT_BLOCKED, ROBOT_BATTERY, ROBOT_DISCONNECT, ROBOT_FIELD_VIOLATION, ASRS_UNIT or ASRS_NO_READ"`
 	Target string `json:"target" jsonschema:"the robot serial number (ROBOT_*) or the AS/RS id (ASRS_*)"`
 	Aisle  int    `json:"aisle,omitempty" jsonschema:"optional for most kinds, required for ASRS_UNIT: the 1-based aisle whose unit is released"`
 	Port   string `json:"port,omitempty" jsonschema:"optional for most kinds, required for ASRS_NO_READ: the output port that reads again"`
@@ -113,7 +113,8 @@ func (d Deps) registerReads(server *mcp.Server) {
 	addTool(server, &mcp.Tool{
 		Name: "list_robots",
 		Description: "List every simulated robot, sorted by serial number: manufacturer, whether it is connected (false while a ROBOT_DISCONNECT fault holds it off the broker), " +
-			"its order, last node, position, battery, load, the errors it reports in its VDA 5050 state and the faults injected on it. " +
+			"its order, last node, position, battery, load, whether its protective field is violated (fieldViolation, true while a ROBOT_FIELD_VIOLATION fault holds it; never an error), " +
+			"the errors it reports in its VDA 5050 state and the faults injected on it. " +
 			"Read-only, the same data as the admin API's GET /robots.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &closedWorld},
 		Meta:        authorityMeta(authorityL1),
@@ -200,8 +201,8 @@ func (d Deps) registerWrites(server *mcp.Server) {
 
 	addTool(server, &mcp.Tool{
 		Name: "inject_fault",
-		Description: "L3, changes the simulated world on human approval: switch a fault on (ROBOT_BLOCKED stops a robot with a CRITICAL error, ROBOT_BATTERY forces the state of charge, " +
-			"ROBOT_DISCONNECT silences a robot and drops its commands, ASRS_UNIT holds an aisle unit, ASRS_NO_READ makes an output port report arrivals without a container id). " +
+		Description: "L3, changes the simulated world on human approval: switch a fault on (ROBOT_BLOCKED stops a robot with a CRITICAL error, ROBOT_FIELD_VIOLATION stops a robot in its protective field and reports safetyState.fieldViolation with no error, " +
+			"ROBOT_BATTERY forces the state of charge, ROBOT_DISCONNECT silences a robot and drops its commands, ASRS_UNIT holds an aisle unit, ASRS_NO_READ makes an output port report arrivals without a container id). " +
 			"Pass dry_run=true first: it returns exactly what would change (before, after, effects) and changes nothing. Repeating a call converges. " +
 			"An unknown kind fails with unknown-fault-kind, an unknown robot or AS/RS with robot-not-found or asrs-not-found.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &notDestructive, IdempotentHint: true, OpenWorldHint: &closedWorld},
@@ -210,7 +211,7 @@ func (d Deps) registerWrites(server *mcp.Server) {
 
 	addTool(server, &mcp.Tool{
 		Name: "clear_fault",
-		Description: "L3, changes the simulated world on human approval: switch a fault off (a disconnected robot publishes ONLINE and its state again, a held unit resumes). " +
+		Description: "L3, changes the simulated world on human approval: switch a fault off (a blocked or field-violated robot resumes its order, a disconnected robot publishes ONLINE and its state again, a held unit resumes). " +
 			"Pass dry_run=true first for exactly what would change. Clearing a clear fault changes nothing. Clearing ROBOT_BATTERY drops the fault record only: " +
 			"the state of charge stays where it is.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &notDestructive, IdempotentHint: true, OpenWorldHint: &closedWorld},

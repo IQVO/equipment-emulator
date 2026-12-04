@@ -37,7 +37,7 @@ const instructions = "Equipment emulator of the warehouse: simulated AMR robots 
 	"(simulated time and its speed). Change it only with inject_fault, clear_fault and reset_world, which are L3: a human approves before you call. " +
 	"Always propose first: pass dry_run=true, which returns exactly what would change (before, after, effects) and changes nothing, then call again " +
 	"without it once approved. Fault kinds are ROBOT_BLOCKED, ROBOT_BATTERY (needs value, the state of charge 0-100), ROBOT_DISCONNECT, " +
-	"ASRS_UNIT (needs aisle) and ASRS_NO_READ (needs port, an output port); an unknown kind is refused. reset_world is destructive: it rebuilds every " +
+	"ROBOT_FIELD_VIOLATION (a person in the protective field: the robot stops and reports fieldViolation, no error), ASRS_UNIT (needs aisle) and ASRS_NO_READ (needs port, an output port); an unknown kind is refused. reset_world is destructive: it rebuilds every " +
 	"robot and AS/RS from the world file, drops every fault, container and PLC job, and needs confirm=true; simulated time is not reset. " +
 	"Named scenarios are seeded fault timelines declared in the world file: list_scenarios shows them, run_scenario (L3, dry_run first) runs one on the simulated clock, one run at a time, " +
 	"and get_scenario_result returns what the emulator itself observed (orders received, state transitions, time to recovery, a verdict computed from those observations only). " +

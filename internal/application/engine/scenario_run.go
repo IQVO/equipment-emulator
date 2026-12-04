@@ -22,7 +22,7 @@ import (
 
 type faultTrack struct {
 	FaultOutcome
-	hadWork bool // the robot was driving when a ROBOT_BLOCKED hit it
+	hadWork bool // the robot was driving when a ROBOT_BLOCKED or ROBOT_FIELD_VIOLATION hit it
 }
 
 type scenarioRun struct {
@@ -252,7 +252,7 @@ func (e *Engine) observeFaultChange(f Fault, src Source, changed bool, now time.
 	case src.Kind == SourceScenario && src.RunID == run.id && run.openTrack(f) == nil:
 		run.tracks = append(run.tracks, &faultTrack{
 			FaultOutcome: FaultOutcome{Fault: f, InjectedBy: src, InjectedAt: now, InjectedAtSeconds: at, EffectRequired: f.Kind != FaultAsrsNoRead},
-			hadWork:      f.Kind == FaultRobotBlocked && e.robots[f.Target].Snapshot().Driving,
+			hadWork:      (f.Kind == FaultRobotBlocked || f.Kind == FaultRobotFieldViolation) && e.robots[f.Target].Snapshot().Driving,
 		})
 	}
 	if src.Kind == SourceManual && changed {

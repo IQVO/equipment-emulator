@@ -12,7 +12,7 @@ func (r *Robot) Snapshot() State {
 		Manufacturer: r.cfg.Manufacturer, SerialNumber: r.cfg.SerialNumber,
 		OrderID: r.orderID, OrderUpdateID: r.updateID,
 		LastNodeID: r.lastNodeID, LastNodeSeq: r.lastSeq,
-		Position: r.pos, Driving: r.driving,
+		Position: r.pos, Driving: r.driving, FieldViolation: r.fieldViolation,
 		StateOfCharge: r.soc, Charging: r.charging, LoadID: r.load,
 		Errors: append([]Error{}, r.errs...),
 	}
