@@ -164,16 +164,28 @@ func (s *System) TakeFromPort(portID, containerID string) error {
 	}
 }
 
-// Seed places a container in the rack (initial inventory).
+// Seed places a container in the rack (initial inventory). A slot is refused as POSITION_OCCUPIED when
+// it holds a container or when a running STORE or MOVE is about to write it: the slot is still empty
+// until that job finishes, and the job's finish would overwrite the seed (PBT.md Observation 1).
 func (s *System) Seed(p Position, containerID string) error {
 	if !s.validPos(p) {
 		return &RejectError{ReasonInvalidPosition}
 	}
-	if s.slots[p] != "" {
+	if s.slots[p] != "" || s.targetedByRunningJob(p) {
 		return &RejectError{ReasonPositionOccupied}
 	}
 	s.slots[p] = containerID
 	return nil
+}
+
+// targetedByRunningJob reports whether a running STORE or MOVE writes p when it finishes.
+func (s *System) targetedByRunningJob(p Position) bool {
+	for _, u := range s.units {
+		if j := u.current; j != nil && (j.Kind == KindStore || j.Kind == KindMove) && j.To == p {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *System) SetUnitFault(aisle int, on bool) error {

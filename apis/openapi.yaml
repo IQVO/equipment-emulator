@@ -142,7 +142,7 @@ paths:
     post:
       operationId: seedContainer
       summary: Seed a container into a storage position
-      description: Places a container directly into a storage position, bypassing the PLC; used to prepare a scenario.
+      description: Places a container directly into a storage position, bypassing the PLC; used to prepare a scenario. 409 POSITION_OCCUPIED when the position holds a container or when a running STORE or MOVE job is about to write it (the job would overwrite the seed); seed it again once the job is done.
       tags: [Asrs]
       parameters:
         - $ref: "#/components/parameters/AsrsId"
