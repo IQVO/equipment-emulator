@@ -20,6 +20,25 @@ Before this ratchet (origin/develop at aa4ee6e, gate 85/96): asrs 77.94% / 100%,
 97.37%, simclock 60.00% / 100%; aggregate 161 killed, 23 lived, 3 not covered, efficacy 87.50%,
 mutator coverage 98.40%.
 
+## Wave 2: model-based tests (measured 2026-12-19)
+
+`mutation-fast` and `make mutation` already loop every `./internal/domain/*/` package (asrs, robot,
+simclock: every class-A package of PBT.md "Model-based coverage"), with `|| exit 1` and the
+`ulimit -v 4000000` cap, so the loop is unchanged; only the job's `timeout-minutes` went from 15 to
+30, because the model tests made each mutant's test run longer. Thresholds are unchanged (plain
+`99` / `99`). Same settings as above, `go clean -testcache` and a private GOCACHE before each run:
+
+| Package | Before (origin/develop 4956eef) | After (this branch) |
+|---|---|---|
+| asrs | 66 killed, 0 lived, 0 not covered, 1 timed out: 100.00% / 100.00% | 66 killed, 0 lived, 0 not covered, 1 timed out: 100.00% / 100.00% |
+| robot | 109 killed, 1 lived, 0 not covered: 99.09% / 100.00% | 109 killed, 1 lived, 0 not covered: 99.09% / 100.00% |
+| simclock | 1 killed: 100.00% / 100.00% | 1 killed: 100.00% / 100.00% |
+
+The scores were already at the ceiling the equivalent and timed-out mutants below allow, so the
+numbers do not move; the model tests add the hand-mutation kills listed in PBT.md ("Mutation checks
+(wave 2)"), which gremlins' operators do not generate. The one survivor is still the equivalent
+`robot.go:97:25` (the line the table below calls 90:25 before a refactor moved it).
+
 ## Mutants that cannot be killed
 
 | Package | File:line | Mutator | Why |

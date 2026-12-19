@@ -6,6 +6,7 @@ import (
 	"math"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -55,6 +56,44 @@ type robotModel struct {
 	fv      bool
 	status  map[string]ActionStatus // last seen status of each action of the current order
 	orderN  int
+
+	cov *modelCoverage
+	// The model's own record of what the robot reports, kept from the commands alone: the
+	// active errors (type and level, oldest first, at most MaxReported), the instant action
+	// states (status by id plus arrival order, at most MaxReported) and the charging flag.
+	errs     []Error
+	instants map[string]ActionStatus
+	// stale: actions of horizon nodes an accepted update replaced. The robot still reports them,
+	// WAITING, until the next new order (PBT.md Observation 6).
+	stale     map[string]bool
+	instOrder []string
+	charging  bool
+}
+
+// noteError is the model of addError: append, then drop the oldest beyond MaxReported.
+func (h *robotModel) noteError(typ string, level ErrorLevel) {
+	h.errs = append(h.errs, Error{Type: typ, Level: level})
+	if len(h.errs) > MaxReported {
+		h.errs = h.errs[len(h.errs)-MaxReported:]
+	}
+}
+
+// noteRefusal records a refused order or instant action: the robot keeps it as a warning.
+func (h *robotModel) noteRefusal(typ string) {
+	h.noteError(typ, LevelWarning)
+	h.cov.hit("refused:" + typ)
+}
+
+// noteInstant is the model of the instant action report: a known id keeps its place.
+func (h *robotModel) noteInstant(id string, st ActionStatus) {
+	if _, known := h.instants[id]; !known {
+		h.instOrder = append(h.instOrder, id)
+		if len(h.instOrder) > MaxReported {
+			delete(h.instants, h.instOrder[0])
+			h.instOrder = h.instOrder[1:]
+		}
+	}
+	h.instants[id] = st
 }
 
 func newRobotModel(t *rapid.T) *robotModel {
@@ -66,7 +105,7 @@ func newRobotModel(t *rapid.T) *robotModel {
 		ActionDuration:    time.Duration(rapid.IntRange(0, 3000).Draw(t, "actionMs")) * time.Millisecond,
 		PositionTolerance: 0.5,
 	}
-	return &robotModel{r: New(cfg), cfg: cfg, per: &modelPeripherals{}, status: map[string]ActionStatus{}}
+	return &robotModel{r: New(cfg), cfg: cfg, per: &modelPeripherals{}, status: map[string]ActionStatus{}, instants: map[string]ActionStatus{}, stale: map[string]bool{}}
 }
 
 func (h *robotModel) next(prefix string) string {
@@ -130,25 +169,36 @@ func (h *robotModel) notFinished(s State) bool {
 	if len(s.NodeStates) > 0 {
 		return true
 	}
-	for _, a := range s.ActionStates {
-		if a.Status != ActionFinished {
-			return true
+	st := statusByID(s.ActionStates)
+	for _, n := range h.cur.Nodes {
+		for _, a := range n.Actions {
+			if st[a.ID] != ActionFinished {
+				return true
+			}
 		}
 	}
 	return false
 }
 
+// accepted: a new order starts a clean report (no errors, no instant action states).
 func (h *robotModel) accepted(o Order) {
 	cp := cloneOrder(o)
 	h.cur = &cp
 	clear(h.status)
+	clear(h.stale)
+	h.errs, h.instOrder = nil, nil
+	clear(h.instants)
+	h.cov.hit("ok:newOrder")
 }
 
 // newOrder offers a fresh order whose first node is at the robot, is the last node id but
 // elsewhere, or is far away.
-func (h *robotModel) newOrder(t *rapid.T) {
+func (h *robotModel) newOrder(t *rapid.T) { h.newOrderAt(t, rapid.IntRange(0, 2).Draw(t, "where")) }
+
+// newOrderAt offers a new order whose first node is at the robot (0), is the last node id at
+// another place (1), or is far away (2).
+func (h *robotModel) newOrderAt(t *rapid.T, where int) {
 	before := h.r.Snapshot()
-	where := rapid.IntRange(0, 2).Draw(t, "where")
 	if where == 1 && before.LastNodeID == "" {
 		where = 0 // no node to claim yet
 	}
@@ -167,6 +217,7 @@ func (h *robotModel) newOrder(t *rapid.T) {
 	if err != nil {
 		h.checkRejected(t, before, after, err)
 		requireReject(t, err, ErrInvalidOrder)
+		h.noteRefusal(ErrInvalidOrder)
 		if where != 2 && !h.notFinished(before) {
 			t.Fatalf("a new order was refused (%v) although the robot has no unfinished order (%+v)", err, before)
 		}
@@ -212,9 +263,11 @@ func (h *robotModel) update(t *rapid.T) {
 	case uid < int64(h.cur.UpdateID):
 		requireReject(t, err, ErrOutdatedUpdate)
 		h.checkRejected(t, before, after, err)
+		h.noteRefusal(ErrOutdatedUpdate)
 	case uid == int64(h.cur.UpdateID):
 		requireReject(t, err, ErrSameUpdateID)
 		h.checkRejected(t, before, after, err)
+		h.noteRefusal(ErrSameUpdateID)
 	default:
 		if err != nil {
 			t.Fatalf("a valid newer update (%d > %d) was refused: %v", uid, h.cur.UpdateID, err)
@@ -222,7 +275,15 @@ func (h *robotModel) update(t *rapid.T) {
 		merged := Order{ID: h.cur.ID, UpdateID: upd.UpdateID,
 			Nodes: append(append([]Node{}, h.cur.Nodes[:end+1]...), cloneOrder(upd).Nodes[1:]...),
 			Edges: append(append([]Edge{}, h.cur.Edges[:end]...), upd.Edges...)}
+		for _, n := range h.cur.Nodes[end+1:] {
+			for _, a := range n.Actions {
+				h.stale[a.ID] = true
+				h.cov.hit("stale:horizonAction")
+			}
+		}
 		h.cur = &merged
+		h.errs = nil // an accepted update clears the errors
+		h.cov.hit("ok:update")
 		if after.OrderUpdateID != upd.UpdateID || after.OrderID != upd.ID {
 			t.Fatalf("update not reflected: %+v", after)
 		}
@@ -272,6 +333,7 @@ func (h *robotModel) badOrder(t *rapid.T) {
 	err := h.r.AcceptOrder(o)
 	requireReject(t, err, ErrValidation)
 	h.checkRejected(t, before, h.r.Snapshot(), err)
+	h.noteRefusal(ErrValidation)
 }
 
 // flood sends more instant actions and bad orders than the report keeps: the report stays bounded and
@@ -283,8 +345,11 @@ func (h *robotModel) flood(t *rapid.T) {
 		if err := h.r.InstantAction(Action{ID: last, Type: "stateRequest"}); err != nil {
 			t.Fatalf("stateRequest refused: %v", err)
 		}
-		_ = h.r.AcceptOrder(Order{ID: ""}) // each refusal adds an error
+		h.noteInstant(last, ActionFinished)
+		requireReject(t, h.r.AcceptOrder(Order{ID: ""}), ErrValidation) // each refusal adds an error
+		h.noteError(ErrValidation, LevelWarning)
 	}
+	h.cov.hit("ok:flood")
 	s := h.r.Snapshot()
 	if len(s.InstantActionStates) != MaxReported || !slices.ContainsFunc(s.InstantActionStates, func(a ActionState) bool { return a.ID == last }) {
 		t.Fatalf("%d instant action states after a flood, newest %s present: %v", len(s.InstantActionStates), last, s.InstantActionStates)
@@ -295,12 +360,83 @@ func (h *robotModel) flood(t *rapid.T) {
 }
 
 func (h *robotModel) tick(t *rapid.T) {
+	h.tickFor(t, time.Duration(rapid.IntRange(0, 4000).Draw(t, "dtMs"))*time.Millisecond)
+}
+
+func (h *robotModel) tickFor(t *rapid.T, dt time.Duration) {
 	before := h.r.Snapshot()
-	dt := time.Duration(rapid.IntRange(0, 4000).Draw(t, "dtMs")) * time.Millisecond
 	h.r.Tick(dt, h.per)
 	after := h.r.Snapshot()
 	h.checkMovement(t, before, after, dt)
 	h.checkBattery(t, before, after)
+	h.followNodeActions(t, before, after)
+	h.tickLabels(after)
+}
+
+// followNodeActions updates the model from the node actions that ended in this tick, in the
+// order's own action order: a charging action sets the flag, a failed pick or drop becomes one
+// LOAD_NOT_AVAILABLE warning, and only a pick or drop can fail, only when the peripheral refuses
+// or the load does not allow it.
+func (h *robotModel) followNodeActions(t *rapid.T, before, after State) {
+	if h.cur == nil {
+		return
+	}
+	was, now := statusByID(before.ActionStates), statusByID(after.ActionStates)
+	failed, load := 0, before.LoadID // the load as it was when each action ran
+	for _, n := range h.cur.Nodes {
+		for _, a := range n.Actions {
+			if was[a.ID] != now[a.ID] {
+				failed += h.nodeActionEnded(t, a, now[a.ID], &load)
+			}
+		}
+	}
+	if load != after.LoadID {
+		t.Fatalf("the finished actions leave load %q, the robot carries %q", load, after.LoadID)
+	}
+	if failed > 1 {
+		t.Fatalf("%d node actions failed in one tick: the robot stops at the first", failed)
+	}
+}
+
+// nodeActionEnded applies one node action that changed status in a tick; it returns 1 when the
+// action failed.
+func (h *robotModel) nodeActionEnded(t *rapid.T, a Action, st ActionStatus, load *string) int {
+	switch st {
+	case ActionFinished:
+		h.charging = map[string]bool{"startCharging": true, "stopCharging": false, "pick": h.charging, "drop": h.charging}[a.Type]
+		*load = map[string]string{"pick": a.Params["loadId"], "drop": "", "startCharging": *load, "stopCharging": *load}[a.Type]
+		h.cov.hit("finished:" + a.Type)
+	case ActionFailed:
+		if a.Type != "pick" && a.Type != "drop" {
+			t.Fatalf("a %s action failed", a.Type)
+		}
+		if !h.per.fail && (a.Type == "pick") == (*load == "") {
+			t.Fatalf("%s failed with load %q and a willing peripheral", a.Type, *load)
+		}
+		h.noteError(ErrLoadNotAvailable, LevelWarning)
+		h.cov.hit("failed:" + a.Type)
+		return 1
+	}
+	return 0
+}
+
+func statusByID(states []ActionState) map[string]ActionStatus {
+	out := map[string]ActionStatus{}
+	for _, s := range states {
+		out[s.ID] = s.Status
+	}
+	return out
+}
+
+func (h *robotModel) tickLabels(s State) {
+	labels := map[string]bool{"driving": s.Driving, "loaded": s.LoadID != "", "charging": s.Charging,
+		"batteryEmpty": s.StateOfCharge <= 0, "blocked": h.blocked, "fieldViolation": h.fv,
+		"orderDone": h.cur != nil && !h.notFinished(s), "horizon": len(s.NodeStates) > 0 && !s.NodeStates[len(s.NodeStates)-1].Released}
+	for l, on := range labels {
+		if on {
+			h.cov.hit("state:" + l)
+		}
+	}
 }
 
 func (h *robotModel) checkMovement(t *rapid.T, before, after State, dt time.Duration) {
@@ -333,29 +469,65 @@ func (h *robotModel) checkBattery(t *rapid.T, before, after State) {
 	}
 }
 
+// The fault switches go on one draw in three, so a run is not held most of the time.
 func (h *robotModel) setBlocked(t *rapid.T) {
-	h.blocked = rapid.Bool().Draw(t, "blocked")
+	h.blocked = rapid.IntRange(0, 2).Draw(t, "blocked") == 0
 	h.r.SetBlocked(h.blocked)
 }
 
 func (h *robotModel) setFieldViolation(t *rapid.T) {
-	h.fv = rapid.Bool().Draw(t, "fieldViolation")
+	h.fv = rapid.IntRange(0, 2).Draw(t, "fieldViolation") == 0
 	h.r.SetFieldViolation(h.fv)
 }
 
 func (h *robotModel) setSoC(t *rapid.T) {
-	v := rapid.Float64Range(-50, 150).Draw(t, "soc")
+	h.setSoCTo(t, rapid.OneOf(rapid.SampledFrom([]float64{0, 100, -1, 101, 1}), rapid.Float64Range(-50, 150)).Draw(t, "soc"))
+}
+
+func (h *robotModel) setSoCTo(t *rapid.T, v float64) {
 	h.r.SetStateOfCharge(v)
 	if got, want := h.r.Snapshot().StateOfCharge, math.Max(0, math.Min(100, v)); got != want {
 		t.Fatalf("SetStateOfCharge(%v) = %v, want %v", v, got, want)
 	}
 }
 
-func (h *robotModel) setPeripheralFailure(t *rapid.T) { h.per.fail = rapid.Bool().Draw(t, "fail") }
+func (h *robotModel) setPeripheralFailure(t *rapid.T) {
+	h.per.fail = rapid.IntRange(0, 2).Draw(t, "fail") == 0
+}
+
+// advance takes the next step of the happy path through the same checked commands: lift a hold
+// (obstacle, field violation, charging, empty battery), cancel an order stuck on a failed action,
+// give an idle robot a new order at its own position, or let it drive for a while. Uniform draws
+// alone keep the robot held or idle most of the time and seldom finish a node action.
+func (h *robotModel) advance(t *rapid.T) {
+	s := h.r.Snapshot()
+	stuck := slices.ContainsFunc(s.ActionStates, func(a ActionState) bool { return a.Status == ActionFailed })
+	switch {
+	case h.blocked:
+		h.blocked = false
+		h.r.SetBlocked(false)
+	case h.fv:
+		h.fv = false
+		h.r.SetFieldViolation(false)
+	case h.charging:
+		h.instantOf(t, "stopCharging")
+	case s.StateOfCharge <= 0:
+		h.setSoCTo(t, 100)
+	case h.cur != nil && stuck:
+		h.instantOf(t, "cancelOrder")
+	case h.cur == nil || !h.notFinished(s):
+		h.newOrderAt(t, 0)
+	default:
+		h.tickFor(t, time.Duration(rapid.IntRange(500, 4000).Draw(t, "driveMs"))*time.Millisecond)
+	}
+}
 
 // instant offers an instant action of any type, including unsupported ones.
 func (h *robotModel) instant(t *rapid.T) {
-	typ := rapid.SampledFrom([]string{"cancelOrder", "startCharging", "stopCharging", "stateRequest", "factsheetRequest", "reboot"}).Draw(t, "instantType")
+	h.instantOf(t, rapid.SampledFrom([]string{"cancelOrder", "startCharging", "stopCharging", "stateRequest", "factsheetRequest", "reboot"}).Draw(t, "instantType"))
+}
+
+func (h *robotModel) instantOf(t *rapid.T, typ string) {
 	id := h.next("i")
 	if rapid.Bool().Draw(t, "reuseId") && h.ids > 3 {
 		id = fmt.Sprintf("i%d", h.ids-3) // an id seen before is updated in place
@@ -382,20 +554,30 @@ func (h *robotModel) instant(t *rapid.T) {
 	switch typ {
 	case "reboot":
 		requireReject(t, err, ErrInvalidInstantAction)
+		h.noteRefusal(ErrInvalidInstantAction)
 	case "cancelOrder":
 		h.checkCancel(t, err, hadOrder, s)
 	default:
 		if err != nil {
 			t.Fatalf("%s refused: %v", typ, err)
 		}
+		h.charging = map[string]bool{"startCharging": true, "stopCharging": false}[typ] || (h.charging && typ != "stopCharging")
+		h.cov.hit("ok:" + typ)
 	}
+	status := ActionFinished
+	if err != nil {
+		status = ActionFailed
+	}
+	h.noteInstant(id, status)
 }
 
 func (h *robotModel) checkCancel(t *rapid.T, err error, hadOrder bool, s State) {
 	if !hadOrder {
 		requireReject(t, err, ErrNoOrderToCancel)
+		h.noteRefusal(ErrNoOrderToCancel)
 		return
 	}
+	h.cov.hit("ok:cancelOrder")
 	if err != nil {
 		t.Fatalf("cancelOrder of an active order refused: %v", err)
 	}
@@ -416,6 +598,41 @@ func (h *robotModel) check(t *rapid.T) {
 	h.checkLoad(t, s)
 	h.checkActionStates(t, s)
 	h.checkOrderProgress(t, s)
+	h.checkReport(t, s)
+}
+
+// checkReport compares the reported errors, instant action states and charging flag with the
+// model's own record. The fault errors (blocked, battery empty) are appended after the kept ones.
+func (h *robotModel) checkReport(t *rapid.T, s State) {
+	want := append([]Error{}, h.errs...)
+	if h.blocked {
+		want = append(want, Error{Type: ErrRobotBlocked, Level: LevelCritical})
+	}
+	if s.StateOfCharge <= 0 {
+		want = append(want, Error{Type: ErrBatteryEmpty, Level: LevelFatal})
+	}
+	got := make([]Error, 0, len(s.Errors))
+	for _, e := range s.Errors {
+		got = append(got, Error{Type: e.Type, Level: e.Level})
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("errors (type, level):\n got  %+v\n want %+v", got, want)
+	}
+	wantInstant := make([]ActionState, 0, len(h.instants))
+	for id, st := range h.instants {
+		wantInstant = append(wantInstant, ActionState{ID: id, Status: st})
+	}
+	slices.SortFunc(wantInstant, func(a, b ActionState) int { return strings.Compare(a.ID, b.ID) })
+	gotInstant := make([]ActionState, 0, len(s.InstantActionStates))
+	for _, a := range s.InstantActionStates {
+		gotInstant = append(gotInstant, ActionState{ID: a.ID, Status: a.Status})
+	}
+	if !reflect.DeepEqual(gotInstant, wantInstant) {
+		t.Fatalf("instant action states:\n got  %+v\n want %+v", gotInstant, wantInstant)
+	}
+	if s.Charging != h.charging {
+		t.Fatalf("charging %v, the model says %v", s.Charging, h.charging)
+	}
 }
 
 func (h *robotModel) checkBounds(t *rapid.T, s State) {
@@ -463,11 +680,39 @@ func (h *robotModel) checkLoad(t *rapid.T, s State) {
 
 // checkActionStates: FINISHED and FAILED are final for the life of an order.
 func (h *robotModel) checkActionStates(t *rapid.T, s State) {
+	if h.cur != nil {
+		h.checkReportedActions(t, s)
+	}
 	for _, a := range s.ActionStates {
 		if prev, ok := h.status[a.ID]; ok && (prev == ActionFinished || prev == ActionFailed) && a.Status != prev {
 			t.Fatalf("action %s went from %s to %s", a.ID, prev, a.Status)
 		}
 		h.status[a.ID] = a.Status
+	}
+}
+
+// checkReportedActions: while an order runs, the robot reports exactly the actions of the order's
+// nodes plus the stale ones, and a stale action never leaves WAITING.
+func (h *robotModel) checkReportedActions(t *rapid.T, s State) {
+	want := map[string]bool{}
+	for _, n := range h.cur.Nodes {
+		for _, a := range n.Actions {
+			want[a.ID] = true
+		}
+	}
+	for id := range h.stale {
+		want[id] = true
+	}
+	got := statusByID(s.ActionStates)
+	for id := range want {
+		if _, ok := got[id]; !ok {
+			t.Fatalf("action %s is not reported: %+v", id, s.ActionStates)
+		}
+	}
+	for id, st := range got {
+		if !want[id] || (h.stale[id] && st != ActionWaiting) {
+			t.Fatalf("action %s (%s) reported, the order has %v, stale %v", id, st, want, h.stale)
+		}
 	}
 }
 
@@ -511,10 +756,30 @@ func (h *robotModel) checkOrderProgress(t *rapid.T, s State) {
 // acceptance (new order, update, outdated/same update, rejection leaves the state alone,
 // cancel), movement (never faster than the speed, held by faults, battery bounds and drain),
 // peripherals (the load follows the ledger of picks and drops) and error reporting.
-func TestRobotModelProp(t *testing.T) {
+func TestRobotModelProp(t *testing.T) { runRobotModel(t, nil) }
+
+// TestRobotModelPropCoverage: across three pooled runs the generator drives every command and
+// reaches the interesting states (driving, carrying, charging, an order done, a failed pick or
+// drop, an empty battery, every refusal).
+func TestRobotModelPropCoverage(t *testing.T) {
+	cov := newModelCoverage()
+	for range 3 {
+		runRobotModel(t, cov)
+	}
+	cov.require(t, "ok:newOrder", "ok:update", "ok:flood", "ok:cancelOrder", "ok:startCharging", "ok:stopCharging",
+		"ok:stateRequest", "ok:factsheetRequest",
+		"refused:"+ErrInvalidOrder, "refused:"+ErrOutdatedUpdate, "refused:"+ErrSameUpdateID, "refused:"+ErrValidation,
+		"refused:"+ErrNoOrderToCancel, "refused:"+ErrInvalidInstantAction,
+		"finished:pick", "finished:drop", "finished:startCharging", "finished:stopCharging", "failed:pick", "failed:drop",
+		"state:driving", "state:loaded", "state:charging", "state:batteryEmpty", "state:blocked", "state:fieldViolation",
+		"state:orderDone", "state:horizon")
+}
+
+func runRobotModel(t *testing.T, cov *modelCoverage) {
 	rapid.Check(t, func(t *rapid.T) {
 		h := newRobotModel(t)
-		t.Repeat(map[string]func(*rapid.T){
+		h.cov = cov
+		cov.repeat(t, map[string]func(*rapid.T){
 			"newOrder":   h.newOrder,
 			"update":     h.update,
 			"badOrder":   h.badOrder,
@@ -525,7 +790,10 @@ func TestRobotModelProp(t *testing.T) {
 			"peripheral": h.setPeripheralFailure,
 			"instant":    h.instant,
 			"flood":      h.flood,
-			"":           h.check,
-		})
+			"advance":    h.advance,
+			"advance2":   h.advance,
+			"advance3":   h.advance,
+			"advance4":   h.advance,
+		}, h.check)
 	})
 }
