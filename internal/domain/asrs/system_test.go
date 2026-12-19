@@ -2,6 +2,7 @@ package asrs
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -243,5 +244,59 @@ func TestSetNoReadRejectsAnInputPort(t *testing.T) {
 	s := newSys(t, false)
 	if got := reason(t, s.SetNoRead("IN1", true)); got != ReasonWrongPortKind {
 		t.Fatalf("no-read on an input port: %s", got)
+	}
+}
+
+// PBT.md Observation 1: a slot a running STORE or MOVE is about to write is empty until the job
+// finishes; seeding it would be overwritten by the job and the seeded container would vanish. The seed
+// is refused as POSITION_OCCUPIED (the slot is claimed) and changes nothing.
+func TestSeedIntoTheTargetOfARunningStoreIsRefused(t *testing.T) {
+	s := newSys(t, false)
+	if err := s.PlaceAtPort("IN1", "C1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Submit(Job{ID: "j1", Kind: KindStore, ContainerID: "C1", Port: "IN1", To: pos(2, 10, 1)}); err != nil {
+		t.Fatal(err)
+	}
+	s.Tick(time.Second) // running, 4 s left
+	before := s.Snapshot()
+	if got := reason(t, s.Seed(pos(2, 10, 1), "C2")); got != ReasonPositionOccupied {
+		t.Fatalf("seed into the target of a running store: %s", got)
+	}
+	if after := s.Snapshot(); !reflect.DeepEqual(before, after) {
+		t.Fatalf("a refused seed changed the system: %+v -> %+v", before, after)
+	}
+	if err := s.Seed(pos(2, 11, 1), "C3"); err != nil { // another slot is still seedable
+		t.Fatal(err)
+	}
+	s.Tick(10 * time.Second)
+	if v := s.Snapshot(); v.Slots["A1-L2-S10-D1"] != "C1" || v.Slots["A1-L2-S11-D1"] != "C3" {
+		t.Fatalf("containers lost: %+v", v.Slots)
+	}
+	// Once the job is done the slot is plainly occupied.
+	if got := reason(t, s.Seed(pos(2, 10, 1), "C2")); got != ReasonPositionOccupied {
+		t.Fatalf("seed after the store: %s", got)
+	}
+}
+
+func TestSeedIntoTheTargetOfARunningMoveIsRefused(t *testing.T) {
+	s := newSys(t, false)
+	if err := s.Seed(pos(1, 1, 1), "C1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Submit(Job{ID: "j1", Kind: KindMove, ContainerID: "C1", From: pos(1, 1, 1), To: pos(3, 5, 1)}); err != nil {
+		t.Fatal(err)
+	}
+	s.Tick(time.Second)
+	if got := reason(t, s.Seed(pos(3, 5, 1), "C2")); got != ReasonPositionOccupied {
+		t.Fatalf("seed into the target of a running move: %s", got)
+	}
+	// The source of the running move is free (the container is in transit) and is not a target.
+	if err := s.Seed(pos(1, 1, 1), "C3"); err != nil {
+		t.Fatalf("seed into the source of a running move: %v", err)
+	}
+	s.Tick(time.Minute)
+	if v := s.Snapshot(); v.Slots["A1-L3-S5-D1"] != "C1" || v.Slots["A1-L1-S1-D1"] != "C3" {
+		t.Fatalf("containers lost: %+v", v.Slots)
 	}
 }

@@ -121,7 +121,7 @@ Specified in `apis/openapi.yaml`; unauthenticated (fleet rule); every error is
 | `GET /robots` | `listRobots` | One keyset page (`limit`, `cursor`; `{items, nextCursor}`) of every robot's order, last node, pose, battery, load, field-violation flag and active error types |
 | `GET /asrs/{asrsId}` | `getAsrs` | Rack slots, port contents and unit states of one AS/RS |
 | `POST /faults` | `injectFault` | Set or clear a fault: `ROBOT_BLOCKED`, `ROBOT_FIELD_VIOLATION` (protective field: the robot stops and reports `safetyState.fieldViolation`, no error), `ROBOT_BATTERY` (set state of charge), `ROBOT_DISCONNECT`, `ASRS_UNIT` (hold an aisle unit), `ASRS_NO_READ` (output port) |
-| `POST /asrs/{asrsId}/seeds` | `seedContainer` | Put a container into a rack position (initial stock) |
+| `POST /asrs/{asrsId}/seeds` | `seedContainer` | Put a container into a rack position (initial stock); 409 `POSITION_OCCUPIED` when it holds a container or a running STORE/MOVE is about to write it |
 | `POST /asrs/{asrsId}/ports/{portId}/container` | `placeContainerAtPort` | Put a container on an input port, as if a robot dropped it |
 
 A fault-disconnected robot publishes nothing and drops every `order` and `instantActions` message
