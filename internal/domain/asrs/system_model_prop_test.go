@@ -350,16 +350,33 @@ func cmpPos(a, b Position) int {
 }
 
 // seed puts a container in the rack. A slot that the unit's RUNNING store or move is about to
-// write is left alone: the job overwrites the seed (PBT.md Observation 1).
+// write is refused as POSITION_OCCUPIED: the job would overwrite the seed (PBT.md Observation 1, fixed).
 func (h *asrsHarness) seed(t *rapid.T) {
 	p := h.pos(t, h.aisle(t))
-	if p.Aisle >= 1 && p.Aisle <= len(h.m.units) {
-		if cur := h.m.units[p.Aisle-1].cur; cur != nil && cur.Kind != KindRetrieve && cur.To == p {
-			h.cov.hit("skip:observation1")
-			return
-		}
+	if targets := h.m.claimedPositions(); len(targets) > 0 && rapid.IntRange(0, 2).Draw(t, "seedTarget") == 0 {
+		p = rapid.SampledFrom(targets).Draw(t, "target") // aim at a slot a running job is about to write
 	}
 	h.doSeed(t, p, h.fresh("C"))
+}
+
+// claimedPositions are the slots the running stores and moves write when they finish.
+func (m *asrsSpec) claimedPositions() []Position {
+	var out []Position
+	for _, u := range m.units {
+		if u.cur != nil && u.cur.Kind != KindRetrieve {
+			out = append(out, u.cur.To)
+		}
+	}
+	return out
+}
+
+// claimed reports whether the unit's running store or move writes p when it finishes.
+func (m *asrsSpec) claimed(p Position) bool {
+	if p.Aisle < 1 || p.Aisle > len(m.units) {
+		return false
+	}
+	cur := m.units[p.Aisle-1].cur
+	return cur != nil && cur.Kind != KindRetrieve && cur.To == p
 }
 
 func (h *asrsHarness) doSeed(t *rapid.T, p Position, c string) {
@@ -367,8 +384,11 @@ func (h *asrsHarness) doSeed(t *rapid.T, p Position, c string) {
 	switch {
 	case !h.m.inRack(p):
 		want = ReasonInvalidPosition
-	case h.m.rack[p] != "":
+	case h.m.rack[p] != "" || h.m.claimed(p):
 		want = ReasonPositionOccupied
+		if h.m.rack[p] == "" {
+			h.cov.hit("refused:seed:claimed")
+		}
 	}
 	if h.expect(t, "seed", h.s.Seed(p, c), want) {
 		h.m.rack[p] = c
@@ -649,7 +669,7 @@ func TestSystemModelPropCoverage(t *testing.T) {
 		runAsrsModel(t, cov)
 	}
 	cov.require(t,
-		"ok:seed", "refused:seed:"+ReasonInvalidPosition, "refused:seed:"+ReasonPositionOccupied,
+		"ok:seed", "refused:seed:"+ReasonInvalidPosition, "refused:seed:"+ReasonPositionOccupied, "refused:seed:claimed",
 		"ok:place", "refused:place:"+ReasonPortOccupied, "refused:place:"+ReasonWrongPortKind, "refused:place:"+ReasonUnknownPort,
 		"ok:take", "refused:take:"+ReasonPortEmpty, "refused:take:"+ReasonWrongContainer, "refused:take:"+ReasonWrongPortKind,
 		"ok:submit", "refused:submit:"+ReasonDuplicateJob, "refused:submit:"+ReasonUnknownPort, "refused:submit:"+ReasonWrongPortKind,
