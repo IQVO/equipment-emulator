@@ -19,6 +19,10 @@ description: "The test suites, the local gates and the CI jobs that run them."
 | Mutation | gremlins on each `./internal/domain/*` package (fast, per package) and `./internal/domain` (full); residual mutants in `MUTATION.md`; thresholds measured in `.gremlins.yaml` | `make mutation`, `make mutation-full` |
 | Chart tests | `charts/equipment-emulator/tests/render_test.sh`, `test_service_selectors.py` | run each file directly |
 
+## Model-based tests
+
+`PBT.md` (section "Model-based coverage") classifies every domain package and lists its property tests, following the fleet rule `.claude/rules/fleet/property-and-fuzz-testing.md`. The model-based rapid tests (`TestRobotModelProp`, `TestSystemModelProp`, `TestSimClockModelProp`, `TestAdminServiceModelProp`) each run random command sequences against an independent model and check every return, error and invariant, with a `...Coverage` twin that fails when an action never ran. `make prop` runs every property test at 1000 checks per property (only the packages that import rapid). These tests are what the per-PR mutation job measures: `make mutation` and CI's `mutation-fast` run gremlins once per package of the Makefile's `MUTATION_FAST_PKG` (`./internal/domain/*/`: `asrs`, `robot`, `simclock`); `MUTATION.md` records the per-package numbers.
+
 ## Local gates
 
 ```bash

@@ -35,7 +35,7 @@ make check-fast   # fmt-check + vet + arch-test: run before saying "done"
 make check        # fmt-check vet build lint test
 make check-all    # check + coverage + arch-test + bdd (the full local gate)
 make integration  # go test -tags=integration: MQTT broker via testcontainers (needs Docker)
-make mutation     # gremlins on the richest aggregate (thresholds in .gremlins.yaml, measured first)
+make mutation     # gremlins once per ./internal/domain/*/ package (asrs, robot, simclock), as CI's mutation-fast (thresholds in .gremlins.yaml)
 make guide-lint   # these guides: skills load, references resolve, context budget
 make harness-test # unit-test the agent hooks
 ```
