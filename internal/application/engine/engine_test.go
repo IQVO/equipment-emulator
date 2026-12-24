@@ -197,6 +197,64 @@ func TestBlockedRobotDoesNotMove(t *testing.T) {
 	}
 }
 
+// assertViolated is a robot held by a protective-field violation (ADR 0009):
+// standing at x, not driving, the flag on, and no error.
+func assertViolated(t *testing.T, what string, s robot.State, x float64) {
+	t.Helper()
+	if !s.FieldViolation || s.Driving || len(s.Errors) != 0 || s.Position.X != x {
+		t.Fatalf("%s = %+v, want fieldViolation true at x %v, not driving, no error", what, s, x)
+	}
+}
+
+// A field violation (ADR 0009): the robot stops where it is, keeps its order,
+// position and route, and reports safetyState.fieldViolation in its next state
+// with NO error: like ROBOT_BLOCKED, nothing is forced onto the broker.
+func TestFieldViolatedRobotStopsKeepsItsOrderAndReportsNoError(t *testing.T) {
+	e, rec := newEngine(t)
+	ctx := context.Background()
+	if err := e.HandleOrder(ctx, "R1", moveOrder()); err != nil {
+		t.Fatal(err)
+	}
+	_ = e.Step(ctx, 2*time.Second) // 2 m along the 5 m edge
+	published := len(rec.states)
+	if err := e.InjectFault(ctx, Fault{Kind: FaultRobotFieldViolation, Target: "R1", Active: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(rec.states) - published; got != 0 {
+		t.Fatalf("the injection published %d states; like ROBOT_BLOCKED it waits for the next step", got)
+	}
+	_ = e.Step(ctx, time.Second)
+	assertViolated(t, "the read model", e.Robots()[0], 2)
+	assertViolated(t, "the state on the broker", rec.states[len(rec.states)-1], 2)
+	if s := e.Robots()[0]; s.OrderID != "o1" || len(s.NodeStates) != 1 || len(s.EdgeStates) != 1 {
+		t.Fatalf("the robot lost its order or its route: %+v", s)
+	}
+}
+
+func TestAClearedFieldViolationResumesTheSameOrderFromWhereTheRobotStands(t *testing.T) {
+	e, rec := newEngine(t)
+	ctx := context.Background()
+	if err := e.HandleOrder(ctx, "R1", moveOrder()); err != nil {
+		t.Fatal(err)
+	}
+	_ = e.Step(ctx, 2*time.Second)
+	if err := e.InjectFault(ctx, Fault{Kind: FaultRobotFieldViolation, Target: "R1", Active: true}); err != nil {
+		t.Fatal(err)
+	}
+	_ = e.Step(ctx, 3*time.Second) // held at 2 m for three seconds
+	assertViolated(t, "the read model", e.Robots()[0], 2)
+	if err := e.InjectFault(ctx, Fault{Kind: FaultRobotFieldViolation, Target: "R1"}); err != nil {
+		t.Fatal(err)
+	}
+	_ = e.Step(ctx, 3*time.Second)
+	if s := e.Robots()[0]; s.LastNodeID != "far" || s.Position.X != 5 || s.FieldViolation || len(s.Errors) != 0 {
+		t.Fatalf("after the clear the robot did not finish its order from where it stood: %+v", s)
+	}
+	if last := rec.states[len(rec.states)-1]; last.FieldViolation || len(last.Errors) != 0 {
+		t.Fatalf("the state on the broker after the clear = %+v", last)
+	}
+}
+
 func TestNoReadOnOutputPortYieldsEmptyContainerID(t *testing.T) {
 	e, rec := newEngine(t)
 	ctx := context.Background()

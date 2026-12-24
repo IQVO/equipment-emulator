@@ -38,8 +38,20 @@ rebuilt from the world file; rack stock must be seeded again.
 ## Clear faults
 
 Every fault is switched off with the same `POST /faults` body and `"active": false`.
-`GET /robots` lists each robot's active error types (`.items[]`, follow `nextCursor` past 100 robots); `GET /asrs/{asrsId}` shows unit
+`GET /robots` lists each robot's active error types (`.items[]`, follow `nextCursor` past 100 robots) and its
+`fieldViolation` flag (`true` while a `ROBOT_FIELD_VIOLATION` fault is on: the robot stands still and reports
+`safetyState.fieldViolation` on MQTT, with no error type, ADR 0009); `GET /asrs/{asrsId}` shows unit
 states (`HELD` while an `ASRS_UNIT` fault is on).
+
+## Run a fault scenario
+
+A scenario is a named fault timeline in the world file ([Configuration](/docs/operations/configuration)).
+Over MCP: `list_scenarios`, then `run_scenario` with `dry_run: true` to see the exact timeline, then
+`run_scenario` once approved (one run at a time), then `get_scenario_result` with the `runId` until the
+status is `done`. The result holds what the emulator itself observed and a verdict computed from it;
+`explain_robot` (and `causes` in `get_asrs`) names the injected cause for scoring a diagnosis.
+The history is in memory (`SCENARIO_HISTORY` runs, default 20): a restart or `reset_world` drops it, and
+`reset_world` also ends a running scenario. There is no REST endpoint for scenarios.
 
 ## Change the world on the cluster
 

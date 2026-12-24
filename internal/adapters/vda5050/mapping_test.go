@@ -57,7 +57,23 @@ func TestFromStateUsesV3FieldNames(t *testing.T) {
 	for _, want := range []string{`"mobileRobotPosition":{"x":1,"y":2,"theta":0,"mapId":"S1","localized":true}`,
 		`"powerSupply":{"stateOfCharge":88,"charging":false}`, `"instantActionStates":[]`,
 		`"errors":[{"errorType":"ROBOT_BLOCKED","errorLevel":"CRITICAL"}]`, `"loads":[{"loadId":"C1"}]`,
+		`"safetyState":{"activeEmergencyStop":"NONE","fieldViolation":false}`, // blocked is not a field violation
 		`"operatingMode":"AUTOMATIC"`, `"timestamp":"2026-11-19T08:00:00.000Z"`, `"version":"3.0.0"`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("state JSON lacks %s\n%s", want, b)
+		}
+	}
+}
+
+// A field violation travels in safetyState and nowhere else: no emergency stop,
+// no errors[] entry (VDA 5050 reserves fieldViolation for a protective-field
+// breach; a master control must be proven to read safetyState, ADR 0009).
+func TestFromStateCarriesAFieldViolationInTheSafetyStateOnly(t *testing.T) {
+	s := robot.State{Manufacturer: "EMU", SerialNumber: "R1", OrderID: "o1", FieldViolation: true,
+		Errors: []robot.Error{}}
+	h := NewHeader(7, time.Date(2026, 11, 19, 8, 0, 0, 0, time.UTC), "EMU", "R1")
+	b, _ := json.Marshal(FromState(s, h))
+	for _, want := range []string{`"safetyState":{"activeEmergencyStop":"NONE","fieldViolation":true}`, `"errors":[]`, `"driving":false`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("state JSON lacks %s\n%s", want, b)
 		}

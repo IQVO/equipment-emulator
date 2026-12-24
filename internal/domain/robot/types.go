@@ -134,6 +134,7 @@ type State struct {
 	EdgeStates          []EdgeState
 	Position            Position
 	Driving             bool
+	FieldViolation      bool // a protective-field violation holds the robot (VDA 5050 safetyState.fieldViolation)
 	ActionStates        []ActionState
 	InstantActionStates []ActionState
 	StateOfCharge       float64

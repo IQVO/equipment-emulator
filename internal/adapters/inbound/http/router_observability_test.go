@@ -70,3 +70,21 @@ func TestRouterTracesEachRequestByRoutePatternAndLogsIt(t *testing.T) {
 		t.Errorf("access log line = %v", first)
 	}
 }
+
+// The liveness probe is never traced: the kubelet hits /healthz every few
+// seconds per pod, and probes must stay out of traces (and the RED histogram).
+func TestRouterDoesNotTraceTheLivenessProbe(t *testing.T) {
+	rec := tracetest.NewSpanRecorder()
+	previous := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec)))
+	t.Cleanup(func() { otel.SetTracerProvider(previous) })
+
+	h := NewRouter(&fakeAdmin{}, func() bool { return true }, slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), "equipment-emulator")
+
+	if r := do(h, "GET", "/healthz", ""); r.Code != 200 {
+		t.Fatalf("healthz %d", r.Code)
+	}
+	if spans := rec.Ended(); len(spans) != 0 {
+		t.Errorf("/healthz produced %d spans, want none: probes must stay out of traces", len(spans))
+	}
+}

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 # --- build stage ---
-FROM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
+FROM golang:1.27-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS build
 WORKDIR /src
 
 # Cache go.mod/go.sum download separately from source so editing source
@@ -30,7 +30,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     done
 
 # --- runtime stage ---
-FROM alpine:3.24@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b
+FROM alpine:3.24@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b AS runtime
 RUN apk upgrade --no-cache && \
     apk add --no-cache ca-certificates tzdata && \
     addgroup -g 1000 -S app && adduser -u 1000 -S app -G app
@@ -42,6 +42,6 @@ COPY --from=build --chown=app:app /out/ ./
 COPY --from=build --chown=app:app /src/config/world.example.yaml /etc/emulator/world.yaml
 ENV WORLD_FILE=/etc/emulator/world.yaml
 USER 1000
-EXPOSE 8080
-# cmd/emulator is the only binary (admin API on :8080).
+EXPOSE 8080 8090
+# cmd/emulator is the only binary: the admin API on :8080 and the MCP server (ADR 0007) on :8090 (MCP_ADDR; empty disables it).
 ENTRYPOINT ["./emulator"]

@@ -70,7 +70,7 @@ func FromState(s robot.State, h Header) State {
 		ActionStates:        states(s.ActionStates), InstantActionStates: states(s.InstantActionStates),
 		PowerSupply:   PowerSupply{StateOfCharge: s.StateOfCharge, Charging: s.Charging},
 		OperatingMode: "AUTOMATIC", Errors: []Error{}, Information: []any{},
-		SafetyState: SafetyState{ActiveEmergencyStop: "NONE"}}
+		SafetyState: SafetyState{ActiveEmergencyStop: "NONE", FieldViolation: s.FieldViolation}}
 	for _, n := range s.NodeStates {
 		w.NodeStates = append(w.NodeStates, NodeState{NodeID: n.ID, SequenceID: n.Seq, Released: n.Released})
 	}

@@ -4,9 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
+
+	inboundmcp "github.com/IQVO/equipment-emulator/internal/adapters/inbound/mcp"
 )
 
 func envOf(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
@@ -68,5 +75,20 @@ func TestStartTelemetryWithoutAnEndpointIsANoOp(t *testing.T) {
 	flush() // must not block or panic
 	if !bytes.Contains(buf.Bytes(), []byte("telemetry disabled")) {
 		t.Errorf("log = %q, want the telemetry-disabled line", buf.String())
+	}
+}
+
+// The MCP router's liveness probe is never traced: the kubelet hits /healthz
+// every few seconds per pod, and probes must stay out of traces (and the RED
+// histogram).
+func TestRouterDoesNotTraceTheLivenessProbe(t *testing.T) {
+	tp := otel.GetTracerProvider()
+	t.Cleanup(func() { otel.SetTracerProvider(tp) })
+	recorder := tracetest.NewSpanRecorder()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+	router := newMCPRouter(inboundmcp.Handler(inboundmcp.NewServer(inboundmcp.Deps{Emulator: testEngine(t)})), discardLogger(), "equipment-emulator")
+	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if spans := recorder.Ended(); len(spans) != 0 {
+		t.Fatalf("/healthz produced %d spans, want none: probes must stay out of traces", len(spans))
 	}
 }

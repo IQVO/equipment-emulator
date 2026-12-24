@@ -84,7 +84,10 @@ channels:
       summary: The emulator publishes the robot state
       description: |
         Required arrays serialise as [] when empty. paused is always false,
-        operatingMode is always AUTOMATIC. errorType values include the VDA 5050
+        operatingMode is always AUTOMATIC. safetyState.activeEmergencyStop is always
+        NONE; safetyState.fieldViolation is true only while a ROBOT_FIELD_VIOLATION
+        fault is injected (a person in the robot's protective field: it stands still
+        and errors stays empty, ADR 0009). errorType values include the VDA 5050
         ones VALIDATION_FAILURE, INVALID_ORDER, OUTDATED_ORDER_UPDATE,
         SAME_ORDER_UPDATE_ID, NO_ORDER_TO_CANCEL, INVALID_INSTANT_ACTION and the
         emulator extensions LOAD_NOT_AVAILABLE, ROBOT_BLOCKED, BATTERY_EMPTY.
@@ -579,8 +582,10 @@ components:
               type: object
               required: [activeEmergencyStop, fieldViolation]
               properties:
-                activeEmergencyStop: {type: string, enum: [NONE]}
-                fieldViolation: {type: boolean}
+                activeEmergencyStop: {type: string, enum: [NONE], description: Always NONE.}
+                fieldViolation:
+                  type: boolean
+                  description: True while a ROBOT_FIELD_VIOLATION fault is injected (ADR 0009); reported with no errors[] entry.
             loads:
               type: array
               description: Present only while a load is carried.

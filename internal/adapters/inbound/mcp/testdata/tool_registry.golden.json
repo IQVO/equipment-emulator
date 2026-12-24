@@ -1,0 +1,1922 @@
+[
+  {
+    "_meta": {
+      "com.warehouse/authority": "L3"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "L3, changes the simulated world on human approval: switch a fault off (a blocked or field-violated robot resumes its order, a disconnected robot publishes ONLINE and its state again, a held unit resumes). Pass dry_run=true first for exactly what would change. Clearing a clear fault changes nothing. Clearing ROBOT_BATTERY drops the fault record only: the state of charge stays where it is.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "aisle": {
+          "description": "optional for most kinds, required for ASRS_UNIT: the 1-based aisle whose unit is released",
+          "type": "integer"
+        },
+        "dry_run": {
+          "description": "optional; true returns exactly what would change and changes nothing; omitted or false applies the change",
+          "type": "boolean"
+        },
+        "kind": {
+          "description": "the fault kind to clear: ROBOT_BLOCKED, ROBOT_BATTERY, ROBOT_DISCONNECT, ROBOT_FIELD_VIOLATION, ASRS_UNIT or ASRS_NO_READ",
+          "type": "string"
+        },
+        "port": {
+          "description": "optional for most kinds, required for ASRS_NO_READ: the output port that reads again",
+          "type": "string"
+        },
+        "target": {
+          "description": "the robot serial number (ROBOT_*) or the AS/RS id (ASRS_*)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "target"
+      ],
+      "type": "object"
+    },
+    "name": "clear_fault",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "type": "string"
+        },
+        "applied": {
+          "type": "boolean"
+        },
+        "before": {
+          "type": "string"
+        },
+        "changed": {
+          "type": "boolean"
+        },
+        "dryRun": {
+          "type": "boolean"
+        },
+        "effects": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "fault": {
+          "additionalProperties": false,
+          "properties": {
+            "aisle": {
+              "type": "integer"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "port": {
+              "type": "string"
+            },
+            "target": {
+              "type": "string"
+            },
+            "value": {
+              "type": [
+                "null",
+                "number"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "target"
+          ],
+          "type": "object"
+        },
+        "op": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "dryRun",
+        "applied",
+        "changed",
+        "op",
+        "fault",
+        "before",
+        "after",
+        "effects"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "_meta": {
+      "com.warehouse/authority": "L1"
+    },
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Ground truth for diagnosis: the injected cause currently or last affecting one robot's state, from the emulator's own record. For each fault: its kind, the simulated time it was injected, its source (a manual injection, via the admin API or MCP, or a scenario name, run and step), whether it is still active (or when and by what it was cleared) and the get_robot fields it explains. Use it to score a diagnosis of why the robot is stopped. A robot nothing was injected on answers an empty list: its state is its own. Read-only; an unknown serial number fails with robot-not-found. For an AS/RS the same causes are on get_asrs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "serialNumber": {
+          "description": "the robot serial number from the world file, e.g. R1",
+          "type": "string"
+        }
+      },
+      "required": [
+        "serialNumber"
+      ],
+      "type": "object"
+    },
+    "name": "explain_robot",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "causes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "active": {
+                "type": "boolean"
+              },
+              "clearedAt": {
+                "type": "string"
+              },
+              "clearedBy": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "runId": {
+                    "type": "string"
+                  },
+                  "scenario": {
+                    "type": "string"
+                  },
+                  "step": {
+                    "type": "integer"
+                  },
+                  "via": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "explains": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "fault": {
+                "additionalProperties": false,
+                "properties": {
+                  "aisle": {
+                    "type": "integer"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "target"
+                ],
+                "type": "object"
+              },
+              "injectedAt": {
+                "type": "string"
+              },
+              "source": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "runId": {
+                    "type": "string"
+                  },
+                  "scenario": {
+                    "type": "string"
+                  },
+                  "step": {
+                    "type": "integer"
+                  },
+                  "via": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "fault",
+              "active",
+              "injectedAt",
+              "source",
+              "explains"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "injected": {
+          "type": "boolean"
+        },
+        "serialNumber": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "serialNumber",
+        "injected",
+        "causes",
+        "summary"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "_meta": {
+      "com.warehouse/authority": "L1"
+    },
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Read one simulated AS/RS: the container in each occupied rack slot and port, each aisle unit's state (IDLE, EXECUTE or HELD), its current job and queue, and the faults injected on it. Read-only, the same data as the admin API's GET /asrs/{asrsId}; an unknown id fails with asrs-not-found.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "asrsId": {
+          "description": "the AS/RS id from the world file, e.g. ASRS1",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asrsId"
+      ],
+      "type": "object"
+    },
+    "name": "get_asrs",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "causes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "active": {
+                "type": "boolean"
+              },
+              "clearedAt": {
+                "type": "string"
+              },
+              "clearedBy": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "runId": {
+                    "type": "string"
+                  },
+                  "scenario": {
+                    "type": "string"
+                  },
+                  "step": {
+                    "type": "integer"
+                  },
+                  "via": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "explains": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "fault": {
+                "additionalProperties": false,
+                "properties": {
+                  "aisle": {
+                    "type": "integer"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "target"
+                ],
+                "type": "object"
+              },
+              "injectedAt": {
+                "type": "string"
+              },
+              "source": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "runId": {
+                    "type": "string"
+                  },
+                  "scenario": {
+                    "type": "string"
+                  },
+                  "step": {
+                    "type": "integer"
+                  },
+                  "via": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "fault",
+              "active",
+              "injectedAt",
+              "source",
+              "explains"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "faults": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "aisle": {
+                "type": "integer"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "port": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              },
+              "value": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "target"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "ports": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "slots": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "units": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "currentJob": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "queued": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "state",
+              "currentJob",
+              "queued"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "slots",
+        "ports",
+        "units",
+        "faults",
+        "causes"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "_meta": {
+      "com.warehouse/authority": "L1"
+    },
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Read the simulated clock: the simulated time every published VDA 5050 and AS/RS message carries, and its speed (simulated seconds per wall-clock second, SIM_SPEED). Read-only.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "name": "get_clock",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "simulatedTime": {
+          "type": "string"
+        },
+        "speed": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "simulatedTime",
+        "speed"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "_meta": {
+      "com.warehouse/authority": "L1"
+    },
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Read one simulated robot by serial number (the same fields as one list_robots item). Read-only; an unknown serial number fails with robot-not-found.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "serialNumber": {
+          "description": "the robot serial number from the world file, e.g. R1",
+          "type": "string"
+        }
+      },
+      "required": [
+        "serialNumber"
+      ],
+      "type": "object"
+    },
+    "name": "get_robot",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "charging": {
+          "type": "boolean"
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "driving": {
+          "type": "boolean"
+        },
+        "errors": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "description": {
+                "type": "string"
+              },
+              "level": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "level"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "faults": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "aisle": {
+                "type": "integer"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "port": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              },
+              "value": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "target"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "fieldViolation": {
+          "type": "boolean"
+        },
+        "lastNodeId": {
+          "type": "string"
+        },
+        "loadId": {
+          "type": "string"
+        },
+        "manufacturer": {
+          "type": "string"
+        },
+        "mapId": {
+          "type": "string"
+        },
+        "orderId": {
+          "type": "string"
+        },
+        "serialNumber": {
+          "type": "string"
+        },
+        "stateOfCharge": {
+          "type": "number"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "serialNumber",
+        "manufacturer",
+        "connected",
+        "orderId",
+        "lastNodeId",
+        "x",
+        "y",
+        "mapId",
+        "driving",
+        "stateOfCharge",
+        "charging",
+        "fieldViolation",
+        "errors",
+        "faults"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "_meta": {
+      "com.warehouse/authority": "L1"
+    },
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Read the result of a scenario run: its status (pending, running or done), the steps executed with their simulated times and what the emulator itself observed: the VDA 5050 orders it received per robot, the state transitions of robots and AS/RS units with simulated timestamps, and for each injected fault when its effect showed, when it was cleared and the time to recovery in simulated seconds. When done, the verdict (pass, and the reasons it failed) is computed from those observations only, never from a sibling. Read-only; an unknown or evicted run id fails with scenario-run-not-found.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "description": "the run id run_scenario answered, e.g. run-1; list_scenarios names the recent ones",
+          "type": "string"
+        }
+      },
+      "required": [
+        "runId"
+      ],
+      "type": "object"
+    },
+    "name": "get_scenario_result",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "elapsedSimSeconds": {
+          "type": "number"
+        },
+        "faults": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "cleared": {
+                "type": "boolean"
+              },
+              "clearedAt": {
+                "type": "string"
+              },
+              "clearedAtSimSeconds": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "clearedBy": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "runId": {
+                    "type": "string"
+                  },
+                  "scenario": {
+                    "type": "string"
+                  },
+                  "step": {
+                    "type": "integer"
+                  },
+                  "via": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "effectObservable": {
+                "type": "boolean"
+              },
+              "effectObserved": {
+                "type": "boolean"
+              },
+              "effectObservedAt": {
+                "type": "string"
+              },
+              "effectObservedAtSimSeconds": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "fault": {
+                "additionalProperties": false,
+                "properties": {
+                  "aisle": {
+                    "type": "integer"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "target"
+                ],
+                "type": "object"
+              },
+              "injectedAt": {
+                "type": "string"
+              },
+              "injectedAtSimSeconds": {
+                "type": "number"
+              },
+              "injectedBy": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "runId": {
+                    "type": "string"
+                  },
+                  "scenario": {
+                    "type": "string"
+                  },
+                  "step": {
+                    "type": "integer"
+                  },
+                  "via": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              "recovered": {
+                "type": "boolean"
+              },
+              "recoveredAt": {
+                "type": "string"
+              },
+              "recoveredAtSimSeconds": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "recoveryLagSimSeconds": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "timeToRecoverySimSeconds": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              }
+            },
+            "required": [
+              "fault",
+              "injectedBy",
+              "injectedAt",
+              "injectedAtSimSeconds",
+              "effectObservable",
+              "effectObserved",
+              "cleared",
+              "recovered"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "finishedAt": {
+          "type": "string"
+        },
+        "interventions": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "type": "string"
+              },
+              "atSimSeconds": {
+                "type": "number"
+              },
+              "fault": {
+                "additionalProperties": false,
+                "properties": {
+                  "aisle": {
+                    "type": "integer"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "target"
+                ],
+                "type": "object"
+              },
+              "op": {
+                "type": "string"
+              },
+              "source": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "runId": {
+                    "type": "string"
+                  },
+                  "scenario": {
+                    "type": "string"
+                  },
+                  "step": {
+                    "type": "integer"
+                  },
+                  "via": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "at",
+              "atSimSeconds",
+              "op",
+              "fault",
+              "source"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "ordersReceived": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "accepted": {
+                "type": "integer"
+              },
+              "count": {
+                "type": "integer"
+              },
+              "orders": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "at": {
+                      "type": "string"
+                    },
+                    "atSimSeconds": {
+                      "type": "number"
+                    },
+                    "orderId": {
+                      "type": "string"
+                    },
+                    "outcome": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "updateId": {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "at",
+                    "atSimSeconds",
+                    "orderId",
+                    "updateId",
+                    "outcome"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "rejected": {
+                "type": "integer"
+              },
+              "serialNumber": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "serialNumber",
+              "count",
+              "accepted",
+              "rejected",
+              "orders"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "runId": {
+          "type": "string"
+        },
+        "scenario": {
+          "type": "string"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "startedAt": {
+          "type": "string"
+        },
+        "stateTransitions": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "type": "string"
+              },
+              "atSimSeconds": {
+                "type": "number"
+              },
+              "from": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "subject": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "at",
+              "atSimSeconds",
+              "subject",
+              "id",
+              "from",
+              "to"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "atSimSeconds": {
+                "type": "number"
+              },
+              "changed": {
+                "type": "boolean"
+              },
+              "error": {
+                "type": "string"
+              },
+              "executed": {
+                "type": "boolean"
+              },
+              "executedAt": {
+                "type": "string"
+              },
+              "executedAtSimSeconds": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "fault": {
+                "additionalProperties": false,
+                "properties": {
+                  "aisle": {
+                    "type": "integer"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "target"
+                ],
+                "type": "object"
+              },
+              "op": {
+                "type": "string"
+              },
+              "step": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "step",
+              "atSimSeconds",
+              "op",
+              "fault",
+              "executed",
+              "changed"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "verdict": {
+          "additionalProperties": false,
+          "properties": {
+            "pass": {
+              "type": "boolean"
+            },
+            "reasons": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            }
+          },
+          "required": [
+            "pass",
+            "reasons"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        }
+      },
+      "required": [
+        "runId",
+        "scenario",
+        "seed",
+        "status",
+        "startedAt",
+        "elapsedSimSeconds",
+        "steps",
+        "ordersReceived",
+        "stateTransitions",
+        "faults",
+        "interventions",
+        "truncated"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "_meta": {
+      "com.warehouse/authority": "L3"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "L3, changes the simulated world on human approval: switch a fault on (ROBOT_BLOCKED stops a robot with a CRITICAL error, ROBOT_FIELD_VIOLATION stops a robot in its protective field and reports safetyState.fieldViolation with no error, ROBOT_BATTERY forces the state of charge, ROBOT_DISCONNECT silences a robot and drops its commands, ASRS_UNIT holds an aisle unit, ASRS_NO_READ makes an output port report arrivals without a container id). Pass dry_run=true first: it returns exactly what would change (before, after, effects) and changes nothing. Repeating a call converges. An unknown kind fails with unknown-fault-kind, an unknown robot or AS/RS with robot-not-found or asrs-not-found.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "aisle": {
+          "description": "optional for most kinds, required for ASRS_UNIT: the 1-based aisle whose unit is held",
+          "type": "integer"
+        },
+        "dry_run": {
+          "description": "optional; true returns exactly what would change and changes nothing; omitted or false applies the change",
+          "type": "boolean"
+        },
+        "kind": {
+          "description": "the fault kind: ROBOT_BLOCKED, ROBOT_BATTERY, ROBOT_DISCONNECT, ROBOT_FIELD_VIOLATION, ASRS_UNIT or ASRS_NO_READ; anything else is refused",
+          "type": "string"
+        },
+        "port": {
+          "description": "optional for most kinds, required for ASRS_NO_READ: the output port that reads no container id",
+          "type": "string"
+        },
+        "target": {
+          "description": "the robot serial number (ROBOT_*) or the AS/RS id (ASRS_*)",
+          "type": "string"
+        },
+        "value": {
+          "description": "optional for most kinds, required for ROBOT_BATTERY: the state of charge in percent, 0 to 100",
+          "type": [
+            "null",
+            "number"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "target"
+      ],
+      "type": "object"
+    },
+    "name": "inject_fault",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "type": "string"
+        },
+        "applied": {
+          "type": "boolean"
+        },
+        "before": {
+          "type": "string"
+        },
+        "changed": {
+          "type": "boolean"
+        },
+        "dryRun": {
+          "type": "boolean"
+        },
+        "effects": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "fault": {
+          "additionalProperties": false,
+          "properties": {
+            "aisle": {
+              "type": "integer"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "port": {
+              "type": "string"
+            },
+            "target": {
+              "type": "string"
+            },
+            "value": {
+              "type": [
+                "null",
+                "number"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "target"
+          ],
+          "type": "object"
+        },
+        "op": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "dryRun",
+        "applied",
+        "changed",
+        "op",
+        "fault",
+        "before",
+        "after",
+        "effects"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "_meta": {
+      "com.warehouse/authority": "L1"
+    },
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "List the faults that are switched on now (kind, target, aisle, port, value), sorted by kind then target. This is the injected cause behind what list_robots and get_asrs show. Read-only.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "name": "list_faults",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "aisle": {
+                "type": "integer"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "port": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              },
+              "value": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "target"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "_meta": {
+      "com.warehouse/authority": "L1"
+    },
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "List every simulated robot, sorted by serial number: manufacturer, whether it is connected (false while a ROBOT_DISCONNECT fault holds it off the broker), its order, last node, position, battery, load, whether its protective field is violated (fieldViolation, true while a ROBOT_FIELD_VIOLATION fault holds it; never an error), the errors it reports in its VDA 5050 state and the faults injected on it. Read-only, the same data as the admin API's GET /robots.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "name": "list_robots",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "charging": {
+                "type": "boolean"
+              },
+              "connected": {
+                "type": "boolean"
+              },
+              "driving": {
+                "type": "boolean"
+              },
+              "errors": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "description": {
+                      "type": "string"
+                    },
+                    "level": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "level"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "faults": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "aisle": {
+                      "type": "integer"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "port": {
+                      "type": "string"
+                    },
+                    "target": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": [
+                        "null",
+                        "number"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "target"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "fieldViolation": {
+                "type": "boolean"
+              },
+              "lastNodeId": {
+                "type": "string"
+              },
+              "loadId": {
+                "type": "string"
+              },
+              "manufacturer": {
+                "type": "string"
+              },
+              "mapId": {
+                "type": "string"
+              },
+              "orderId": {
+                "type": "string"
+              },
+              "serialNumber": {
+                "type": "string"
+              },
+              "stateOfCharge": {
+                "type": "number"
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "serialNumber",
+              "manufacturer",
+              "connected",
+              "orderId",
+              "lastNodeId",
+              "x",
+              "y",
+              "mapId",
+              "driving",
+              "stateOfCharge",
+              "charging",
+              "fieldViolation",
+              "errors",
+              "faults"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "_meta": {
+      "com.warehouse/authority": "L1"
+    },
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "List the named fault scenarios the world file declares: each a seeded timeline of steps (simulated seconds after the start, inject_fault or clear_fault, the fault) that run_scenario executes on the simulated clock, plus the recent runs (run id, scenario, status) whose results get_scenario_result returns. Read-only.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "name": "list_scenarios",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "description": {
+                "type": "string"
+              },
+              "durationSimSeconds": {
+                "type": "number"
+              },
+              "name": {
+                "type": "string"
+              },
+              "seed": {
+                "type": "integer"
+              },
+              "settleSimSeconds": {
+                "type": "number"
+              },
+              "steps": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "atSimSeconds": {
+                      "type": "number"
+                    },
+                    "fault": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "aisle": {
+                          "type": "integer"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": [
+                            "null",
+                            "number"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "target"
+                      ],
+                      "type": "object"
+                    },
+                    "op": {
+                      "type": "string"
+                    },
+                    "step": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "step",
+                    "atSimSeconds",
+                    "op",
+                    "fault"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "description",
+              "seed",
+              "durationSimSeconds",
+              "settleSimSeconds",
+              "steps"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "recentRuns": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "runId": {
+                "type": "string"
+              },
+              "scenario": {
+                "type": "string"
+              },
+              "startedAt": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "runId",
+              "scenario",
+              "status",
+              "startedAt"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "items",
+        "recentRuns"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "_meta": {
+      "com.warehouse/authority": "L3"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "L3 and DESTRUCTIVE, on human approval: rebuild every robot and AS/RS from the world file, dropping every fault, every container in a rack or on a port and every PLC job; the robots announce themselves again. Simulated time is not reset. Applying needs confirm=true; dry_run=true reports what would be discarded without it and changes nothing.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "description": "optional for a dry run, required as true to apply: the explicit confirmation of a destructive reset",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "description": "optional; true returns what the reset would discard and changes nothing",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "name": "reset_world",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "applied": {
+          "type": "boolean"
+        },
+        "asrs": {
+          "type": "integer"
+        },
+        "clockReset": {
+          "type": "boolean"
+        },
+        "containersDiscarded": {
+          "type": "integer"
+        },
+        "dryRun": {
+          "type": "boolean"
+        },
+        "faultsCleared": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "aisle": {
+                "type": "integer"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "port": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              },
+              "value": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "target"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "jobsDiscarded": {
+          "type": "integer"
+        },
+        "robots": {
+          "type": "integer"
+        },
+        "scenarioRunAborted": {
+          "type": "string"
+        },
+        "scenarioRunsDiscarded": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "dryRun",
+        "applied",
+        "robots",
+        "asrs",
+        "faultsCleared",
+        "containersDiscarded",
+        "jobsDiscarded",
+        "scenarioRunsDiscarded",
+        "clockReset"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "_meta": {
+      "com.warehouse/authority": "L3"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "L3, changes the simulated world on human approval: start a named fault scenario (list_scenarios). Its steps inject and clear faults at their simulated times, driven by the simulated clock, so the same scenario with the same tick gives the same result; read the outcome with get_scenario_result using the run id returned. One run at a time: a second call fails with scenario-already-running naming the run in the way. Pass dry_run=true first: it returns the exact timeline the run would execute (each step with the simulated time it would fire at) and changes nothing. An unknown name fails with scenario-not-found. reset_world drops the runs and ends a running one.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "dry_run": {
+          "description": "optional; true returns the exact timeline the run would execute and changes nothing; omitted or false starts the run",
+          "type": "boolean"
+        },
+        "scenario": {
+          "description": "the scenario name from list_scenarios, e.g. block-and-clear-r1",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scenario"
+      ],
+      "type": "object"
+    },
+    "name": "run_scenario",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "activeRunId": {
+          "type": "string"
+        },
+        "applied": {
+          "type": "boolean"
+        },
+        "canStart": {
+          "type": "boolean"
+        },
+        "dryRun": {
+          "type": "boolean"
+        },
+        "durationSimSeconds": {
+          "type": "number"
+        },
+        "runId": {
+          "type": "string"
+        },
+        "scenario": {
+          "type": "string"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "settleSimSeconds": {
+          "type": "number"
+        },
+        "startsAt": {
+          "type": "string"
+        },
+        "timeline": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "type": "string"
+              },
+              "atSimSeconds": {
+                "type": "number"
+              },
+              "fault": {
+                "additionalProperties": false,
+                "properties": {
+                  "aisle": {
+                    "type": "integer"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "target"
+                ],
+                "type": "object"
+              },
+              "op": {
+                "type": "string"
+              },
+              "step": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "step",
+              "atSimSeconds",
+              "at",
+              "op",
+              "fault"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "dryRun",
+        "applied",
+        "scenario",
+        "seed",
+        "startsAt",
+        "canStart",
+        "durationSimSeconds",
+        "settleSimSeconds",
+        "timeline"
+      ],
+      "type": "object"
+    }
+  }
+]

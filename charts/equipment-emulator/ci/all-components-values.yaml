@@ -16,12 +16,16 @@ podAnnotations:
   example.invalid/scrape: "false"
 podLabels:
   tier: wcs-test
+mcp:
+  enabled: true
+  port: 8090
 mqtt:
   url: tcp://mosquitto.example.invalid:1883
 config:
   httpAddr: ":8080"
   simSpeed: "10"
   tickInterval: "50ms"
+  scenarioHistory: "5"
   worldFile: /etc/emulator/world.yaml
 otel:
   enabled: true

@@ -32,7 +32,10 @@ type Robot struct {
 	charging   bool
 	load       string
 	blocked    bool
-	errs       []Error
+	// fieldViolation: a protective-field violation (the ROBOT_FIELD_VIOLATION fault) holds
+	// the robot still; it is reported through safetyState, never as an error (ADR 0009).
+	fieldViolation bool
+	errs           []Error
 }
 
 // New creates a robot at cfg.Start with a full battery.
@@ -47,6 +50,10 @@ func (r *Robot) Serial() string { return r.cfg.SerialNumber }
 // SetBlocked injects or clears an obstacle fault.
 func (r *Robot) SetBlocked(on bool) { r.blocked = on }
 
+// SetFieldViolation injects or clears a protective-field violation: the robot
+// stops where it is and keeps its order; nothing is added to its errors.
+func (r *Robot) SetFieldViolation(on bool) { r.fieldViolation = on }
+
 // SetStateOfCharge sets the battery level (clamped to 0..100).
 func (r *Robot) SetStateOfCharge(v float64) { r.soc = math.Max(0, math.Min(100, v)) }
 
@@ -56,7 +63,7 @@ func (r *Robot) Tick(dt time.Duration, p Peripherals) {
 		r.soc = math.Min(100, r.soc+r.cfg.ChargePerSecond*dt.Seconds())
 	}
 	r.driving = false
-	if r.order == nil || r.blocked || r.soc <= 0 || r.charging {
+	if r.order == nil || r.blocked || r.fieldViolation || r.soc <= 0 || r.charging {
 		return
 	}
 	remaining := dt

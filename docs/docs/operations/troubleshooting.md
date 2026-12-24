@@ -14,6 +14,7 @@ description: "Symptoms seen from fleet control or asrs-control, and their causes
 | `OUTDATED_ORDER_UPDATE` / `SAME_ORDER_UPDATE_ID` | an update with a lower or equal `orderUpdateId` | increase `orderUpdateId` |
 | A robot publishes nothing and ignores orders | a `ROBOT_DISCONNECT` fault is on | `POST /faults` with `"active": false` |
 | A robot stopped with `ROBOT_BLOCKED` or `BATTERY_EMPTY` | an injected obstacle, or the state of charge reached 0 | clear the fault; `ROBOT_BATTERY` sets the charge |
+| A robot stopped, `safetyState.fieldViolation` is `true` and `errors` is empty | a `ROBOT_FIELD_VIOLATION` fault is on: a person stands in the protective field (ADR 0009) | read `safetyState`, not `errors`; clear the fault and the robot resumes its order. The `emulator.robots` gauge counts this robot as `idle`, because it carries no error |
 | A telegram is ACKed `NOT_READY` | the emulator is still starting | retransmit; it is not remembered for deduplication |
 | `DUPLICATE_JOB` for a new job | the `jobId` was used before in this process lifetime, even if that job ended | use a fresh `jobId`, or restart the emulator |
 | A RETRIEVE's `PORT_ARRIVAL` has no `containerId` | an `ASRS_NO_READ` fault on the output port | clear the fault |

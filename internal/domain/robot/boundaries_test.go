@@ -37,6 +37,38 @@ func TestStepThatExactlyReachesTheTargetSnapsToItsPose(t *testing.T) {
 	}
 }
 
+// A violation and a block are two conditions: each keeps the robot still on
+// its own, and clearing one never clears the other.
+func TestAViolationInjectedWhileBlockedIsClearedIndependently(t *testing.T) {
+	r := New(cfg())
+	_ = r.AcceptOrder(straight())
+	r.SetBlocked(true)
+	r.SetFieldViolation(true)
+	r.Tick(5*time.Second, &fakePeripherals{})
+	s := r.Snapshot()
+	if s.Position.X != 0 || !s.FieldViolation || len(s.Errors) != 1 || s.Errors[0].Type != ErrRobotBlocked {
+		t.Fatalf("blocked and violated: %+v", s)
+	}
+	r.SetBlocked(false) // the obstacle goes; the person is still in the field
+	r.Tick(5*time.Second, &fakePeripherals{})
+	s = r.Snapshot()
+	if s.Position.X != 0 || !s.FieldViolation || len(s.Errors) != 0 {
+		t.Fatalf("violated only: %+v", s)
+	}
+	r.SetFieldViolation(false)
+	r.SetBlocked(true) // the person leaves; a new obstacle stands on the path
+	r.Tick(5*time.Second, &fakePeripherals{})
+	s = r.Snapshot()
+	if s.Position.X != 0 || s.FieldViolation || len(s.Errors) != 1 || s.Errors[0].Type != ErrRobotBlocked {
+		t.Fatalf("blocked only: %+v", s)
+	}
+	r.SetBlocked(false)
+	r.Tick(10*time.Second, &fakePeripherals{})
+	if s := r.Snapshot(); s.LastNodeID != "n2" || s.FieldViolation || len(s.Errors) != 0 {
+		t.Fatalf("both cleared: %+v", s)
+	}
+}
+
 func TestEdgeMaxSpeedEqualToRobotSpeed(t *testing.T) {
 	r := New(cfg()) // 1 m/s
 	_ = r.AcceptOrder(path([]float64{1}, Position{}, Position{X: 10}))

@@ -221,6 +221,30 @@ func TestBlockedRobotDoesNotMove(t *testing.T) {
 	}
 }
 
+// A protective-field violation stops the robot where it is and is reported
+// through the snapshot's flag alone: there is no error to report, so a master
+// control that reads only errors[] never learns of it.
+func TestFieldViolatedRobotStopsWhereItIsAndReportsNoError(t *testing.T) {
+	r := New(cfg())
+	p := &fakePeripherals{}
+	_ = r.AcceptOrder(straight())
+	r.Tick(3*time.Second, p) // on its way: 3 m along the 10 m edge
+	r.SetFieldViolation(true)
+	r.Tick(5*time.Second, p)
+	s := r.Snapshot()
+	if s.Position.X != 3 || s.Driving || !s.FieldViolation || len(s.Errors) != 0 || s.OrderID != "o1" || len(s.EdgeStates) != 1 {
+		t.Fatalf("violated: %+v", s)
+	}
+	r.SetFieldViolation(false)
+	if s := r.Snapshot(); s.FieldViolation || len(s.Errors) != 0 {
+		t.Fatalf("cleared: %+v", s)
+	}
+	r.Tick(7*time.Second, p) // the same order resumes from the mid-edge position
+	if s := r.Snapshot(); s.LastNodeID != "n2" || s.Position.X != 10 || s.FieldViolation || len(s.Errors) != 0 {
+		t.Fatalf("resumed: %+v", s)
+	}
+}
+
 func TestEmptyBatteryStopsTheRobot(t *testing.T) {
 	r := New(cfg())
 	r.SetStateOfCharge(0.2) // 2 m of range
