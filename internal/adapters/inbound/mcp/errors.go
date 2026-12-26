@@ -7,6 +7,7 @@ import (
 	"log/slog"
 
 	"github.com/IQVO/equipment-emulator/internal/application/engine"
+	"github.com/IQVO/equipment-emulator/internal/application/errdesc"
 	"github.com/IQVO/equipment-emulator/internal/domain/asrs"
 )
 
@@ -67,13 +68,13 @@ func mapError(ctx context.Context, err error) error {
 			return toolError(slug, re.Reason)
 		}
 	}
-	slog.ErrorContext(ctx, "mcp tool failed with an unexpected error", "error", logReplacer.Replace(err.Error()))
+	slog.ErrorContext(ctx, "mcp tool failed with an unexpected error", "error", logReplacer.Replace(errdesc.Safe(err)))
 	return toolError(slugInternal, "an unexpected internal error occurred")
 }
 
 // notApplied is the answer for a change that ran (Applied) but whose publish to
 // the broker failed. The detail is logged, not returned: it can name the broker.
 func notApplied(ctx context.Context, err error) error {
-	slog.ErrorContext(ctx, "mcp change applied but not published", "error", logReplacer.Replace(err.Error()))
+	slog.ErrorContext(ctx, "mcp change applied but not published", "error", logReplacer.Replace(errdesc.Safe(err)))
 	return toolError(slugNotApplied, "the change ran but publishing its effect to the broker failed; repeating it converges")
 }
