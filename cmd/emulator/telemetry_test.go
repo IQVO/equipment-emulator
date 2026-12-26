@@ -48,7 +48,7 @@ func TestLoadTelemetryEnvFromEnvironment(t *testing.T) {
 // trace_id/span_id: the logger the composition root builds must correlate.
 func TestNewLoggerStampsTraceAndSpanIDs(t *testing.T) {
 	var buf bytes.Buffer
-	logger := newLogger(&buf)
+	logger := newLogger(&buf, "")
 
 	traceID, _ := trace.TraceIDFromHex("4bf92f3577b34da6a3ce929d0e0e4736")
 	spanID, _ := trace.SpanIDFromHex("00f067aa0ba902b7")
@@ -68,7 +68,7 @@ func TestNewLoggerStampsTraceAndSpanIDs(t *testing.T) {
 
 func TestStartTelemetryWithoutAnEndpointIsANoOp(t *testing.T) {
 	var buf bytes.Buffer
-	flush, err := startTelemetry(newLogger(&buf), telemetryEnv{serviceName: "equipment-emulator"})
+	flush, err := startTelemetry(newLogger(&buf, ""), telemetryEnv{serviceName: "equipment-emulator"})
 	if err != nil {
 		t.Fatalf("startTelemetry: %v", err)
 	}

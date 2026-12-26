@@ -12,7 +12,7 @@ cm_name="$(awk '/^  name:/ {print $2; exit}' <<<"$configmap")"
 [[ -n "$cm_name" ]] || fail "could not read the ConfigMap name"
 
 grep -A3 'envFrom:' <<<"$deployment" | grep -q "name: $cm_name" || fail "Deployment does not mount the ConfigMap via envFrom"
-for v in MQTT_URL HTTP_ADDR MCP_ADDR WORLD_FILE SIM_SPEED TICK_INTERVAL SCENARIO_HISTORY; do
+for v in MQTT_URL HTTP_ADDR MCP_ADDR WORLD_FILE SIM_SPEED TICK_INTERVAL SCENARIO_HISTORY LOG_LEVEL; do
   grep -q "name: $v\$" <<<"$deployment" || fail "Deployment does not render $v"
   grep -q "^  $v: " <<<"$configmap" || fail "ConfigMap does not carry $v"
 done
@@ -60,6 +60,9 @@ for want in 'name: ghcr-pull' 'serviceAccountName: equipment-emulator-ci' 'examp
 done
 [[ "$(grep -c '^kind: Deployment' <<<"$all")" == 1 ]] || fail "all-components-values: expected exactly one Deployment"
 [[ "$(env_value SCENARIO_HISTORY "$all")" == '"5"' ]] || fail "all-components-values: scenarioHistory does not reach SCENARIO_HISTORY"
+
+[[ "$(env_value LOG_LEVEL "$deployment")" == '"info"' ]] || fail "default LOG_LEVEL must be info"
+[[ "$(env_value LOG_LEVEL "$all")" == '"debug"' ]] || fail "config.logLevel does not reach LOG_LEVEL"
 
 # Observability env (ADR 0005): rendered by default, OTEL_* only while otel.enabled.
 [[ "$(env_value OTEL_EXPORTER_OTLP_ENDPOINT "$deployment")" == '"otel-collector.observability.svc.cluster.local:4317"' ]] || fail "default OTEL_EXPORTER_OTLP_ENDPOINT is not the cluster Collector"

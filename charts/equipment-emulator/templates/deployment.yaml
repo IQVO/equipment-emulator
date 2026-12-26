@@ -67,6 +67,8 @@ spec:
               value: {{ .Values.config.tickInterval | quote }}
             - name: SCENARIO_HISTORY
               value: {{ .Values.config.scenarioHistory | quote }}
+            - name: LOG_LEVEL
+              value: {{ .Values.config.logLevel | quote }}
             # Observability env (ADR 0005), read by cmd/emulator/telemetry.go
             # and the telemetry adapter; not ConfigMap keys.
             - name: ENVIRONMENT

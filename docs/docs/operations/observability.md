@@ -24,10 +24,12 @@ telemetry, never readiness.
 | `OTEL_SERVICE_NAME` | `equipment-emulator` | `service.name` |
 | `SERVICE_VERSION` | `dev` | `service.version` (the chart passes the image tag) |
 | `ENVIRONMENT` | `local` | `deployment.environment.name` |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 
 ## Logs
 
-Every line is JSON. A line written while a span is active (an admin request, an MQTT
+Every line is JSON, filtered by `LOG_LEVEL`. `/healthz` and `/readyz` write no line, span or HTTP metric
+([ADR 0010](/docs/adr/0010-observability-standard-v2)). A line written while a span is active (an admin request, an MQTT
 message being handled) carries `trace_id` and `span_id`. Each admin request writes one
 `http request` line (`method`, `path`, `status`, `duration_ms`, `bytes`, `request_id`).
 
@@ -48,6 +50,7 @@ message being handled) carries `trace_id` and `span_id`. Each admin request writ
 
 - **Admin API**: one server span per request, named after the chi route pattern
   (`/asrs/{asrsId}`, `/faults`).
+- **MCP**: one span per tool call, `tools/call <tool>`.
 - **VDA 5050**: `receive vda5050 order|instantActions` (consumer) and
   `publish vda5050 state|connection|factsheet` (producer), with `vda5050.serial_number` and
   `vda5050.message.type`; an order's span adds `vda5050.order.id`, `outcome` and `reason`.
