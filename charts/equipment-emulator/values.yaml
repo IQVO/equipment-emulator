@@ -60,6 +60,8 @@ config:
   scenarioHistory: "20"
   # Mount path of the world file (the ConfigMap is mounted at its directory).
   worldFile: /etc/emulator/world.yaml
+  # LOG_LEVEL: debug, info, warn or error.
+  logLevel: "info"
 
 # Rendered into the ConfigMap as world.yaml (see config/world.example.yaml).
 world:

@@ -23,8 +23,9 @@ on an invalid value.
 | `OTEL_SERVICE_NAME` | `equipment-emulator` | `service.name` of every span and metric |
 | `SERVICE_VERSION` | `dev` | `service.version` |
 | `ENVIRONMENT` | `local` | `deployment.environment.name` |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 
-The four observability variables are read by `cmd/emulator/telemetry.go` and the
+`LOG_LEVEL` is read by `cmd/emulator/main.go`; the other four observability variables are read by `cmd/emulator/telemetry.go` and the
 telemetry adapter ([Observability](/docs/operations/observability)).
 
 ## World file

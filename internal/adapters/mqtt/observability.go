@@ -2,6 +2,7 @@ package mqtt
 
 import (
 	"context"
+	"errors"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -99,8 +100,14 @@ func startSpan(ctx context.Context, name string, kind trace.SpanKind, topic stri
 // endSpan records err (when not nil) on span and ends it.
 func endSpan(span trace.Span, err error) {
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordError(span, err)
 	}
 	span.End()
+}
+
+// recordError marks span as failed without quoting the payload.
+func recordError(span trace.Span, err error) {
+	text := describe(err)
+	span.RecordError(errors.New(text))
+	span.SetStatus(codes.Error, text)
 }

@@ -1,8 +1,7 @@
-// Package requestlog is the access-log middleware of the admin HTTP API. It is
-// its own package, not a file of internal/adapters/inbound/http, to stay a
-// byte-for-byte sibling of the fleet's copy (outbound-shipping ADR 0008), where
-// an MCP binary shares it without importing the REST adapter.
-package requestlog
+// Package httpobs is the one HTTP observability chain of the emulator's two
+// listeners (admin API and MCP). It sits outside adapters/inbound/http so the
+// MCP listener can use it without importing the REST adapter.
+package httpobs
 
 import (
 	"log/slog"

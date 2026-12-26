@@ -41,9 +41,14 @@ func loadTelemetryEnv(env func(string) string) telemetryEnv {
 }
 
 // newLogger is the process logger: JSON on w, stamped with trace_id/span_id
-// whenever a record is written with a context that carries a span.
-func newLogger(w io.Writer) *slog.Logger {
-	return slog.New(telemetry.WithTraceContext(slog.NewJSONHandler(w, nil)))
+// whenever a record is written with a context that carries a span. level is
+// LOG_LEVEL (debug, info, warn, error); empty or unknown means info.
+func newLogger(w io.Writer, level string) *slog.Logger {
+	var minimum slog.Level
+	if err := minimum.UnmarshalText([]byte(level)); err != nil {
+		minimum = slog.LevelInfo
+	}
+	return slog.New(telemetry.WithTraceContext(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: minimum})))
 }
 
 // startTelemetry brings OpenTelemetry up and returns the flush func to defer.

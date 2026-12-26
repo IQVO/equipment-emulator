@@ -27,6 +27,7 @@ config:
   tickInterval: "50ms"
   scenarioHistory: "5"
   worldFile: /etc/emulator/world.yaml
+  logLevel: "debug"
 otel:
   enabled: true
   endpoint: "otel-collector.example.invalid:4317"

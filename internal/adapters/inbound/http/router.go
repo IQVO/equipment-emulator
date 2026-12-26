@@ -11,12 +11,9 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
-	"github.com/riandyrn/otelchi"
-	otelchimetric "github.com/riandyrn/otelchi/metric"
 
+	"github.com/IQVO/equipment-emulator/internal/adapters/httpobs"
 	"github.com/IQVO/equipment-emulator/internal/adapters/inbound/http/page"
-	"github.com/IQVO/equipment-emulator/internal/adapters/inbound/requestlog"
 
 	"github.com/IQVO/equipment-emulator/internal/application/engine"
 	"github.com/IQVO/equipment-emulator/internal/domain/asrs"
@@ -183,34 +180,12 @@ func done(w http.ResponseWriter, req *http.Request, err error) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// NewRouter builds the admin API. The middleware order is the fleet's
-// (ADR 0005): request id, the otelchi server span, the HTTP RED metrics, the
-// access log, then chi's panic recoverer. Build it after telemetry is set up:
-// otelchimetric binds the global MeterProvider here.
+// NewRouter builds the admin API behind the shared observability chain
+// (httpobs.Use, ADR 0005 and 0010). Build it after telemetry is set up.
 func NewRouter(a Admin, ready func() bool, logger *slog.Logger, serviceName string) http.Handler {
 	h := handlers{a}
 	r := chi.NewRouter()
-	metricCfg := otelchimetric.NewBaseConfig(serviceName)
-	r.Use(middleware.RequestID)
-	// Probe endpoints (/healthz) fire every few seconds per pod; excluding them
-	// from otelchi spans and the otelchimetric RED histogram keeps dashboards and
-	// traces free of health-check noise.
-	r.Use(otelchi.Middleware(serviceName, otelchi.WithChiRoutes(r),
-		otelchi.WithFilter(func(r *http.Request) bool { return r.URL.Path != "/healthz" })))
-	requestDuration := otelchimetric.NewServerRequestDuration(metricCfg)
-	r.Use(func(next http.Handler) http.Handler {
-		instrumented := requestDuration(next)
-		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			if req.URL.Path == "/healthz" {
-				next.ServeHTTP(w, req)
-				return
-			}
-			instrumented.ServeHTTP(w, req)
-		})
-	})
-	r.Use(otelchimetric.NewServerActiveRequests(metricCfg))
-	r.Use(requestlog.RequestLogger(logger))
-	r.Use(middleware.Recoverer)
+	httpobs.Use(r, serviceName, logger)
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	r.Get("/readyz", func(w http.ResponseWriter, req *http.Request) {
 		if !ready() {

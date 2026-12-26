@@ -161,6 +161,15 @@ func (g *RobotGateway) dispatch(ctx context.Context, l *robotLink, m inbound) {
 	endSpan(span, err)
 }
 
+// unhandled keeps err only when it is not a refusal, so that it marks the
+// consumer span failed.
+func unhandled(err error) error {
+	if outcome, _ := orderOutcome(err); outcome == outcomeRejected {
+		return nil
+	}
+	return err
+}
+
 // onOrder applies one order and counts its outcome. It returns an error only
 // for a message the emulator could not handle (malformed, unsupported); a
 // rejection by the robot is a normal outcome, recorded on the span.
@@ -168,25 +177,25 @@ func (g *RobotGateway) onOrder(ctx context.Context, serial string, payload []byt
 	m := metricsOrNoop(g.m)
 	var o vda5050.Order
 	if err := json.Unmarshal(payload, &o); err != nil {
-		g.log.WarnContext(ctx, "malformed order", "robot", serial, "err", err)
+		g.log.WarnContext(ctx, "malformed order", "robot", serial, "err", describe(err))
 		m.OrderReceived(ctx, outcomeRejected, reasonMalformed)
 		return err
 	}
 	d, err := vda5050.ToOrder(o)
 	if err != nil {
-		g.log.WarnContext(ctx, "unsupported order", "robot", serial, "err", err)
+		g.log.WarnContext(ctx, "unsupported order", "robot", serial, "err", describe(err))
 		m.OrderReceived(ctx, outcomeRejected, reasonUnsupported)
 		return err
 	}
 	err = g.cmds.HandleOrder(ctx, serial, d)
 	outcome, reason := orderOutcome(err)
-	trace.SpanFromContext(ctx).SetAttributes(attribute.String("vda5050.order.id", o.OrderID),
+	trace.SpanFromContext(ctx).SetAttributes(attribute.String("vda5050.order.id", clean(o.OrderID)),
 		attribute.String("outcome", outcome), attribute.String("reason", reason))
 	m.OrderReceived(ctx, outcome, reason)
 	if err != nil {
-		g.log.InfoContext(ctx, "order rejected", "robot", serial, "orderId", o.OrderID, "err", err)
+		g.log.InfoContext(ctx, "order rejected", "robot", serial, "orderId", clean(o.OrderID), "err", describe(err))
 	}
-	return nil
+	return unhandled(err)
 }
 
 // orderOutcome classifies HandleOrder's error. The robot's own refusal names
@@ -214,11 +223,12 @@ func orderOutcome(err error) (outcome, reason string) {
 func (g *RobotGateway) onInstantActions(ctx context.Context, serial string, payload []byte) error {
 	var ia vda5050.InstantActions
 	if err := json.Unmarshal(payload, &ia); err != nil {
-		g.log.WarnContext(ctx, "malformed instantActions", "robot", serial, "err", err)
+		g.log.WarnContext(ctx, "malformed instantActions", "robot", serial, "err", describe(err))
 		return err
 	}
 	if err := g.cmds.HandleInstantActions(ctx, serial, vda5050.ToActions(ia.Actions)); err != nil {
-		g.log.InfoContext(ctx, "instant action rejected", "robot", serial, "err", err)
+		g.log.InfoContext(ctx, "instant action rejected", "robot", serial, "err", describe(err))
+		return unhandled(err)
 	}
 	return nil
 }
