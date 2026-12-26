@@ -47,7 +47,7 @@ internal/adapters/telegram/    telegram codec, ACK deduplication, retransmitter
 internal/adapters/mqtt/        paho clients: one per robot, one per AS/RS; a span per message
 internal/adapters/inbound/http admin REST API (chi), application/problem+json errors
 internal/adapters/inbound/mcp  MCP server (ADRs 0007, 0008): 8 L1 reads, 4 L3 writes with dry_run, served on MCP_ADDR
-internal/adapters/inbound/requestlog  access-log middleware of the admin API
+internal/adapters/httpobs             HTTP observability chain of the admin API and the MCP listener
 internal/adapters/outbound/telemetry  OpenTelemetry setup, trace-correlated logs, the emulator's metrics (ADR 0005)
 internal/config/               environment and world file
 ```

@@ -8,7 +8,6 @@ import (
 
 	pahomqtt "github.com/eclipse/paho.mqtt.golang"
 	"github.com/google/uuid"
-	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/IQVO/equipment-emulator/internal/adapters/telegram"
@@ -139,10 +138,9 @@ func (g *AsrsGateway) observeDown(ctx context.Context, t telegram.Telegram, deco
 	label := typeLabel(t.Type)
 	span := trace.SpanFromContext(ctx)
 	span.SetName("receive telegram " + label)
-	span.SetAttributes(attrTelegramID.String(t.ID), attrTelegramTyp.String(label))
+	span.SetAttributes(attrTelegramID.String(clean(t.ID)), attrTelegramTyp.String(label))
 	if decodeErr != nil {
-		span.RecordError(decodeErr)
-		span.SetStatus(codes.Error, decodeErr.Error())
+		recordError(span, decodeErr)
 	}
 	metricsOrNoop(g.m).TelegramSeen(ctx, directionDown, label)
 }
@@ -154,7 +152,7 @@ func (g *AsrsGateway) process(ctx context.Context, payload []byte) (reply *teleg
 	t, err := telegram.Decode(payload)
 	g.observeDown(ctx, t, err)
 	if err != nil {
-		g.log.WarnContext(ctx, "malformed telegram", "err", err)
+		g.log.WarnContext(ctx, "malformed telegram", "err", describe(err))
 		if t.ID == "" {
 			return nil, nil
 		}
@@ -183,22 +181,30 @@ func (g *AsrsGateway) process(ctx context.Context, payload []byte) (reply *teleg
 	case telegram.Cancel:
 		cmdErr = g.cmds.CancelJob(g.asrsID, t.JobID)
 	case telegram.StateRequest:
-		afterAck = func() { _ = g.cmds.UnitStates(ctx, g.asrsID) }
+		afterAck = func() { g.reportUnitStates(ctx) }
 	default:
 		cmdErr = errors.New("MALFORMED")
 	}
 	var re *asrs.RejectError
 	switch {
 	case errors.Is(cmdErr, ErrNotReady):
-		g.log.WarnContext(ctx, "not ready; refused without remembering", "type", t.Type, "telegramId", t.ID)
+		g.log.WarnContext(ctx, "not ready; refused without remembering", "type", typeLabel(t.Type), "telegramId", clean(t.ID))
 		ack := telegram.NewAck(t, ErrNotReady, uuid.NewString(), g.now())
 		return &ack, nil // transient: a retransmission must be processed, not answered from dedup
 	case cmdErr != nil && !errors.As(cmdErr, &re):
-		g.log.ErrorContext(ctx, "command failed", "type", t.Type, "err", cmdErr)
+		g.log.ErrorContext(ctx, "command failed", "type", typeLabel(t.Type), "err", describe(cmdErr))
+		recordError(trace.SpanFromContext(ctx), cmdErr)
 	}
 	ack := telegram.NewAck(t, cmdErr, uuid.NewString(), g.now())
 	g.dedup.Remember(t.ID, ack)
 	return &ack, afterAck
+}
+
+// reportUnitStates answers a STATE_REQUEST; a failure marks the receive span.
+func (g *AsrsGateway) reportUnitStates(ctx context.Context) {
+	if err := g.cmds.UnitStates(ctx, g.asrsID); err != nil {
+		recordError(trace.SpanFromContext(ctx), err)
+	}
 }
 
 // Start subscribes to the down topic (it is subscribed again on every

@@ -20,7 +20,7 @@ import (
 )
 
 func main() {
-	log := newLogger(os.Stdout)
+	log := newLogger(os.Stdout, os.Getenv("LOG_LEVEL"))
 	slog.SetDefault(log) // the OTel SDK's own diagnostics go through slog.Default
 	if err := run(log); err != nil {
 		log.Error("emulator stopped", "err", err)
